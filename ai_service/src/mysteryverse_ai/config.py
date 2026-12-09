@@ -161,7 +161,7 @@ class Settings(BaseSettings):
 
     @classmethod
     def for_test(cls) -> "Settings":
-        return cls(_env_file=None)  # type: ignore[call-arg]
+        return cls(_env_file=None)
 
 
 @lru_cache(maxsize=1)

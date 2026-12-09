@@ -1051,6 +1051,79 @@ const GameTypeWerewolf GameType = "werewolf"
 
 type IntentID string
 
+type InvitationCreateRequest struct {
+	// ExpiresInSeconds corresponds to the JSON schema field "expires_in_seconds".
+	ExpiresInSeconds *int `json:"expires_in_seconds,omitempty"`
+
+	// InviteeUserIds corresponds to the JSON schema field "invitee_user_ids".
+	InviteeUserIds []Ulid `json:"invitee_user_ids,omitempty"`
+
+	// MaxUses corresponds to the JSON schema field "max_uses".
+	MaxUses *int `json:"max_uses,omitempty"`
+}
+
+type InvitationCreateResponse struct {
+	// ExpiresAt corresponds to the JSON schema field "expires_at".
+	ExpiresAt Timestamp `json:"expires_at"`
+
+	// InvitationToken corresponds to the JSON schema field "invitation_token".
+	InvitationToken string `json:"invitation_token"`
+
+	// MaxUses corresponds to the JSON schema field "max_uses".
+	MaxUses int `json:"max_uses"`
+
+	// ShareUrl corresponds to the JSON schema field "share_url".
+	ShareUrl string `json:"share_url"`
+}
+
+type InvitationResolveRequest struct {
+	// InvitationToken corresponds to the JSON schema field "invitation_token".
+	InvitationToken string `json:"invitation_token"`
+}
+
+type InvitationResolveResponse struct {
+	// Capacity corresponds to the JSON schema field "capacity".
+	Capacity RoomCapacity `json:"capacity"`
+
+	// ExpiresAt corresponds to the JSON schema field "expires_at".
+	ExpiresAt Timestamp `json:"expires_at"`
+
+	// GameType corresponds to the JSON schema field "game_type".
+	GameType GameType `json:"game_type"`
+
+	// Joinable corresponds to the JSON schema field "joinable".
+	Joinable bool `json:"joinable"`
+
+	// PlayerCount corresponds to the JSON schema field "player_count".
+	PlayerCount int `json:"player_count"`
+
+	// RequiresLogin corresponds to the JSON schema field "requires_login".
+	RequiresLogin bool `json:"requires_login"`
+
+	// RequiresPassword corresponds to the JSON schema field "requires_password".
+	RequiresPassword bool `json:"requires_password"`
+
+	// RoomID corresponds to the JSON schema field "room_id".
+	RoomID Ulid `json:"room_id"`
+
+	// RoomStatus corresponds to the JSON schema field "room_status".
+	RoomStatus RoomStatus `json:"room_status"`
+
+	// RoomTitle corresponds to the JSON schema field "room_title".
+	RoomTitle string `json:"room_title"`
+
+	// ScriptTitle corresponds to the JSON schema field "script_title".
+	ScriptTitle string `json:"script_title"`
+}
+
+type InvitationRevokeResponse struct {
+	// RevokedCount corresponds to the JSON schema field "revoked_count".
+	RevokedCount int `json:"revoked_count"`
+
+	// RoomID corresponds to the JSON schema field "room_id".
+	RoomID Ulid `json:"room_id"`
+}
+
 type JobID string
 
 type MemoryCandidate struct {

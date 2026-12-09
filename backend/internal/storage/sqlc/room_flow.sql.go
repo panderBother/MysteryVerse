@@ -217,7 +217,7 @@ func (q *Queries) GetActiveRoomMemberByUser(ctx context.Context, arg GetActiveRo
 }
 
 const getGameRoomForUpdate = `-- name: GetGameRoomForUpdate :one
-SELECT id, room_code_hash, host_user_id, script_version_id, game_type, rule_template_id, title, visibility, password_hash, capacity_min, capacity_max, mode_config_json, mode_config_schema_version, privacy_policy_version, status, current_event_seq, started_at, closed_at, expires_at, row_version, created_at, updated_at
+SELECT id, room_code_hash, host_user_id, script_version_id, game_type, rule_template_id, title, visibility, password_hash, capacity_min, capacity_max, mode_config_json, mode_config_schema_version, privacy_policy_version, status, current_event_seq, started_at, closed_at, expires_at, row_version, created_at, updated_at, rematch_of_game_id
 FROM game_rooms
 WHERE id = ?
 FOR UPDATE
@@ -249,6 +249,108 @@ func (q *Queries) GetGameRoomForUpdate(ctx context.Context, id string) (GameRoom
 		&i.RowVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RematchOfGameID,
+	)
+	return i, err
+}
+
+const getInvitationByID = `-- name: GetInvitationByID :one
+SELECT id, room_id, created_by, token_hash, purpose, max_uses, use_count, expires_at, revoked_at, invitee_rule_json, created_at, updated_at
+FROM invitation_tokens
+WHERE id = ?
+`
+
+func (q *Queries) GetInvitationByID(ctx context.Context, id string) (InvitationToken, error) {
+	row := q.queryRow(ctx, q.getInvitationByIDStmt, getInvitationByID, id)
+	var i InvitationToken
+	err := row.Scan(
+		&i.ID,
+		&i.RoomID,
+		&i.CreatedBy,
+		&i.TokenHash,
+		&i.Purpose,
+		&i.MaxUses,
+		&i.UseCount,
+		&i.ExpiresAt,
+		&i.RevokedAt,
+		&i.InviteeRuleJson,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getInvitationForResolve = `-- name: GetInvitationForResolve :one
+SELECT
+    i.id AS invitation_id,
+    i.expires_at AS invitation_expires_at,
+    i.revoked_at,
+    i.use_count,
+    i.max_uses,
+    i.invitee_rule_json,
+    r.id AS resolved_room_id,
+    r.game_type,
+    r.title AS room_title,
+    r.visibility,
+    r.password_hash,
+    r.capacity_min,
+    r.capacity_max,
+    r.status AS room_status,
+    r.expires_at AS room_expires_at,
+    s.title AS script_title,
+    (
+        SELECT COUNT(*)
+        FROM room_members rm
+        WHERE rm.room_id = r.id AND rm.left_at IS NULL
+    ) AS active_members
+FROM invitation_tokens i
+JOIN game_rooms r ON r.id = i.room_id
+JOIN script_versions sv ON sv.id = r.script_version_id
+JOIN scripts s ON s.id = sv.script_id
+WHERE i.token_hash = ?
+`
+
+type GetInvitationForResolveRow struct {
+	InvitationID        string           `json:"invitation_id"`
+	InvitationExpiresAt time.Time        `json:"invitation_expires_at"`
+	RevokedAt           sql.NullTime     `json:"revoked_at"`
+	UseCount            uint32           `json:"use_count"`
+	MaxUses             uint32           `json:"max_uses"`
+	InviteeRuleJson     *json.RawMessage `json:"invitee_rule_json"`
+	ResolvedRoomID      string           `json:"resolved_room_id"`
+	GameType            string           `json:"game_type"`
+	RoomTitle           string           `json:"room_title"`
+	Visibility          string           `json:"visibility"`
+	PasswordHash        sql.NullString   `json:"password_hash"`
+	CapacityMin         uint8            `json:"capacity_min"`
+	CapacityMax         uint8            `json:"capacity_max"`
+	RoomStatus          string           `json:"room_status"`
+	RoomExpiresAt       sql.NullTime     `json:"room_expires_at"`
+	ScriptTitle         string           `json:"script_title"`
+	ActiveMembers       int64            `json:"active_members"`
+}
+
+func (q *Queries) GetInvitationForResolve(ctx context.Context, tokenHash []byte) (GetInvitationForResolveRow, error) {
+	row := q.queryRow(ctx, q.getInvitationForResolveStmt, getInvitationForResolve, tokenHash)
+	var i GetInvitationForResolveRow
+	err := row.Scan(
+		&i.InvitationID,
+		&i.InvitationExpiresAt,
+		&i.RevokedAt,
+		&i.UseCount,
+		&i.MaxUses,
+		&i.InviteeRuleJson,
+		&i.ResolvedRoomID,
+		&i.GameType,
+		&i.RoomTitle,
+		&i.Visibility,
+		&i.PasswordHash,
+		&i.CapacityMin,
+		&i.CapacityMax,
+		&i.RoomStatus,
+		&i.RoomExpiresAt,
+		&i.ScriptTitle,
+		&i.ActiveMembers,
 	)
 	return i, err
 }
@@ -545,7 +647,7 @@ func (q *Queries) ListExpiredWaitingRoomIDs(ctx context.Context, arg ListExpired
 
 const listPublicRooms = `-- name: ListPublicRooms :many
 SELECT
-    r.id, r.room_code_hash, r.host_user_id, r.script_version_id, r.game_type, r.rule_template_id, r.title, r.visibility, r.password_hash, r.capacity_min, r.capacity_max, r.mode_config_json, r.mode_config_schema_version, r.privacy_policy_version, r.status, r.current_event_seq, r.started_at, r.closed_at, r.expires_at, r.row_version, r.created_at, r.updated_at,
+    r.id, r.room_code_hash, r.host_user_id, r.script_version_id, r.game_type, r.rule_template_id, r.title, r.visibility, r.password_hash, r.capacity_min, r.capacity_max, r.mode_config_json, r.mode_config_schema_version, r.privacy_policy_version, r.status, r.current_event_seq, r.started_at, r.closed_at, r.expires_at, r.row_version, r.created_at, r.updated_at, r.rematch_of_game_id,
     s.title AS script_title,
     p.nickname AS host_nickname,
     (
@@ -592,6 +694,7 @@ type ListPublicRoomsRow struct {
 	RowVersion              uint32          `json:"row_version"`
 	CreatedAt               time.Time       `json:"created_at"`
 	UpdatedAt               time.Time       `json:"updated_at"`
+	RematchOfGameID         sql.NullString  `json:"rematch_of_game_id"`
 	ScriptTitle             string          `json:"script_title"`
 	HostNickname            string          `json:"host_nickname"`
 	ActiveMembers           int64           `json:"active_members"`
@@ -629,6 +732,7 @@ func (q *Queries) ListPublicRooms(ctx context.Context, arg ListPublicRoomsParams
 			&i.RowVersion,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.RematchOfGameID,
 			&i.ScriptTitle,
 			&i.HostNickname,
 			&i.ActiveMembers,
@@ -694,6 +798,27 @@ func (q *Queries) ListRoomEventsAfter(ctx context.Context, arg ListRoomEventsAft
 		return nil, err
 	}
 	return items, nil
+}
+
+const revokeActiveRoomInvitations = `-- name: RevokeActiveRoomInvitations :execrows
+UPDATE invitation_tokens
+SET revoked_at = ?,
+    updated_at = CURRENT_TIMESTAMP(3)
+WHERE room_id = ?
+  AND revoked_at IS NULL
+`
+
+type RevokeActiveRoomInvitationsParams struct {
+	RevokedAt sql.NullTime `json:"revoked_at"`
+	RoomID    string       `json:"room_id"`
+}
+
+func (q *Queries) RevokeActiveRoomInvitations(ctx context.Context, arg RevokeActiveRoomInvitationsParams) (int64, error) {
+	result, err := q.exec(ctx, q.revokeActiveRoomInvitationsStmt, revokeActiveRoomInvitations, arg.RevokedAt, arg.RoomID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateGameRoomHost = `-- name: UpdateGameRoomHost :execrows

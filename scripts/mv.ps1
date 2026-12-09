@@ -11,6 +11,9 @@ param(
         "check",
         "docker-up",
         "docker-down",
+        "stack-up",
+        "stack-down",
+        "stack-preflight",
         "smoke",
         "structure",
         "contracts-generate",
@@ -20,6 +23,7 @@ param(
         "db-migrate",
         "db-status",
         "db-rollback",
+        "db-seed",
         "db-test"
     )]
     [string]$Command = "check"
@@ -150,6 +154,7 @@ function Invoke-Build {
     Invoke-Native -FilePath go -ArgumentList @(
         "build",
         "./cmd/api",
+        "./cmd/db-seed",
         "./cmd/realtime-runtime",
         "./cmd/worker",
         "./cmd/migrate"
@@ -181,11 +186,32 @@ function Invoke-Format {
 
 function Invoke-DockerUp {
     Assert-Docker
-    Invoke-Native -FilePath docker -ArgumentList @("compose", "up", "-d")
+    Invoke-Native -FilePath docker -ArgumentList @("compose", "up", "-d", "mysql", "redis")
     Invoke-Native -FilePath docker -ArgumentList @("compose", "ps")
 }
 
 function Invoke-DockerDown {
+    Assert-Docker
+    Invoke-Native -FilePath docker -ArgumentList @("compose", "down")
+}
+
+function Invoke-StackUp {
+    Assert-Docker
+    Invoke-Native -FilePath docker -ArgumentList @("compose", "up", "--build", "-d", "--wait")
+    Invoke-Native -FilePath docker -ArgumentList @("compose", "ps")
+}
+
+function Invoke-StackPreflight {
+    Invoke-Native -FilePath powershell -ArgumentList @(
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        (Join-Path $Root "scripts/docker-preflight.ps1")
+    )
+}
+
+function Invoke-StackDown {
     Assert-Docker
     Invoke-Native -FilePath docker -ArgumentList @("compose", "down")
 }
@@ -301,6 +327,9 @@ switch ($Command) {
     }
     "docker-up" { Invoke-DockerUp }
     "docker-down" { Invoke-DockerDown }
+    "stack-up" { Invoke-StackUp }
+    "stack-down" { Invoke-StackDown }
+    "stack-preflight" { Invoke-StackPreflight }
     "smoke" { Invoke-Smoke }
     "structure" { Invoke-Structure }
     "contracts-generate" { Invoke-Contracts -ContractCommand "generate" }
@@ -310,5 +339,6 @@ switch ($Command) {
     "db-migrate" { Invoke-Database -DatabaseCommand "migrate-up" }
     "db-status" { Invoke-Database -DatabaseCommand "migrate-status" }
     "db-rollback" { Invoke-Database -DatabaseCommand "migrate-down" }
+    "db-seed" { Invoke-Database -DatabaseCommand "seed" }
     "db-test" { Invoke-Database -DatabaseCommand "test" }
 }

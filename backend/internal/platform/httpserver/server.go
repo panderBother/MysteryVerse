@@ -76,9 +76,37 @@ func NewRootHandler(logger *slog.Logger, healthService *health.Service) *chi.Mux
 		writeSuccess(w, r, healthService.Live())
 	})
 	router.Get("/health/ready", func(w http.ResponseWriter, r *http.Request) {
+		if err := healthService.CheckReady(r.Context()); err != nil {
+			logger.Error(
+				"readiness check failed",
+				"request_id", middleware.GetReqID(r.Context()),
+				"error", err,
+			)
+			apperror.Write(w, http.StatusServiceUnavailable, apperror.Error{
+				Code:      "DEPENDENCY_UNAVAILABLE",
+				Message:   "A required dependency is unavailable.",
+				RequestID: middleware.GetReqID(r.Context()),
+				Retryable: true,
+			})
+			return
+		}
 		writeSuccess(w, r, healthService.Ready())
 	})
 	router.Get("/api/v1/health", func(w http.ResponseWriter, r *http.Request) {
+		if err := healthService.CheckReady(r.Context()); err != nil {
+			logger.Error(
+				"API readiness check failed",
+				"request_id", middleware.GetReqID(r.Context()),
+				"error", err,
+			)
+			apperror.Write(w, http.StatusServiceUnavailable, apperror.Error{
+				Code:      "DEPENDENCY_UNAVAILABLE",
+				Message:   "A required dependency is unavailable.",
+				RequestID: middleware.GetReqID(r.Context()),
+				Retryable: true,
+			})
+			return
+		}
 		writeSuccess(w, r, healthService.Ready())
 	})
 

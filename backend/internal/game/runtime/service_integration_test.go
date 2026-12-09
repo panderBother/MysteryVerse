@@ -18,6 +18,7 @@ import (
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/id"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/ratelimit"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/secret"
+	"github.com/mysteryverse/mysteryverse/backend/internal/rematch"
 	"github.com/mysteryverse/mysteryverse/backend/internal/room"
 	"github.com/mysteryverse/mysteryverse/backend/internal/storage"
 )
@@ -365,6 +366,52 @@ func TestGameEngineLifecycleRolesSearchPauseVoteAndSettlement(t *testing.T) {
 	if len(result.RevealedRoles) != 2 {
 		t.Fatalf("revealed roles = %d", len(result.RevealedRoles))
 	}
+
+	rematchKey := gameKey()
+	rematchService := rematch.New(repo, roomService)
+	rematchResult, err := rematchService.Create(
+		ctx,
+		playerID,
+		started.GameID,
+		rematchKey,
+	)
+	if err != nil {
+		t.Fatalf("Rematch Create() error = %v", err)
+	}
+	t.Cleanup(func() {
+		cleanupGameRooms(t, db, []string{rematchResult.Room.ID})
+	})
+	if rematchResult.Room.ID == created.Room.ID ||
+		rematchResult.Room.ScriptVersionID != versionID ||
+		rematchResult.Host.UserID != playerID ||
+		len(rematchResult.ParticipantCandidates) != 2 {
+		t.Fatalf("Rematch Create() = %#v", rematchResult)
+	}
+	replayedRematch, err := rematchService.Create(
+		ctx,
+		playerID,
+		started.GameID,
+		rematchKey,
+	)
+	if err != nil ||
+		!replayedRematch.Replay ||
+		replayedRematch.Room.ID != rematchResult.Room.ID {
+		t.Fatalf("Rematch replay = %#v, %v", replayedRematch, err)
+	}
+	rematchProjection, err := roomService.Projection(ctx, playerID, rematchResult.Room.ID)
+	if err != nil {
+		t.Fatalf("Rematch Projection() error = %v", err)
+	}
+	if rematchProjection.Room.Status != "waiting" ||
+		rematchProjection.Room.HostUserID != playerID ||
+		len(rematchProjection.Members) != 1 ||
+		rematchProjection.Members[0].MemberStatus == "ready" {
+		t.Fatalf("Rematch Projection() = %#v", rematchProjection)
+	}
+	if _, err := repo.GetGameSessionByRoom(ctx, rematchResult.Room.ID); !isStorageCode(err, database.CodeNotFound) {
+		t.Fatalf("Rematch unexpectedly created a GameSession: %v", err)
+	}
+
 	allEvents, err := gameService.Events(ctx, playerID, started.GameID, 0, 200)
 	if err != nil {
 		t.Fatalf("Events(final) error = %v", err)
@@ -474,13 +521,28 @@ func TestGamePlayerExitAbortsWhenAllPlayersLeave(t *testing.T) {
 		cleanupGameRuntime(t, db, started.GameID)
 	})
 
-	firstExit, err := gameService.PlayerExit(ctx, hostID, started.GameID)
+	firstExit, err := gameService.PlayerExit(ctx, hostID, started.GameID, gameKey())
 	if err != nil || firstExit.Status != "running" {
 		t.Fatalf("PlayerExit(host) = %#v, %v", firstExit, err)
 	}
-	secondExit, err := gameService.PlayerExit(ctx, playerID, started.GameID)
+	if firstExit.NewHostUserID == nil || *firstExit.NewHostUserID != playerID {
+		t.Fatalf("PlayerExit(host) new host = %#v", firstExit.NewHostUserID)
+	}
+	repeatExit, err := gameService.PlayerExit(ctx, hostID, started.GameID, gameKey())
+	if err != nil || !repeatExit.Replay || repeatExit.StateVersion != firstExit.StateVersion {
+		t.Fatalf("PlayerExit(host repeat) = %#v, %v", repeatExit, err)
+	}
+	roomProjection, err := roomService.Projection(ctx, playerID, roomResult.Room.ID)
+	if err != nil || roomProjection.Room.HostUserID != playerID {
+		t.Fatalf("room projection after host leave = %#v, %v", roomProjection, err)
+	}
+	secondExit, err := gameService.PlayerExit(ctx, playerID, started.GameID, gameKey())
 	if err != nil || secondExit.Status != "aborted" {
 		t.Fatalf("PlayerExit(player) = %#v, %v", secondExit, err)
+	}
+	roomAfterAllLeave, err := repo.GetGameRoom(ctx, roomResult.Room.ID)
+	if err != nil || roomAfterAllLeave.Status != "result_ready" {
+		t.Fatalf("room after all leave = %#v, %v", roomAfterAllLeave, err)
 	}
 	result, err := gameService.Result(ctx, playerID, started.GameID)
 	if err != nil || result.ResultCode != "aborted_player_exit" {

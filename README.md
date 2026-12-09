@@ -65,7 +65,74 @@ Copy-Item .env.example .env
 make install
 ```
 
-## 启动基础设施
+## 一键启动可玩栈
+
+先检查本机 Docker Runtime：
+
+```powershell
+./scripts/mv.ps1 stack-preflight
+```
+
+如果脚本报告 Docker CLI/Daemon 缺失，请在具有管理员权限的 PowerShell 中安装
+Docker Desktop：
+
+```powershell
+winget install --id Docker.DockerDesktop -e --accept-package-agreements --accept-source-agreements
+```
+
+安装后启动 Docker Desktop，并在 Settings 中启用 Ubuntu WSL integration。重新打开
+终端，先再次执行 `stack-preflight`，确认 CLI、Compose Plugin 和 Daemon 都通过后，
+再启动项目。
+
+全新本地环境可直接执行：
+
+```powershell
+docker compose up --build
+```
+
+启动顺序由 Compose 健康检查和完成状态保证：
+
+```text
+MySQL healthy
+  -> migration completed
+  -> db-seed completed
+  -> API healthy
+  -> Web available
+```
+
+首次启动完成后访问：
+
+- Web: `http://127.0.0.1:5173`
+- Go API: `http://127.0.0.1:8080`
+- Compose MySQL（宿主）: `127.0.0.1:3307`
+
+容器内 Go API 始终连接 `mysql:3306`。宿主默认使用 3307，以避免与开发者已有的
+本地 MySQL 3306 冲突；需要其他端口时修改 `COMPOSE_MYSQL_PORT`。
+
+停止应用：
+
+```powershell
+docker compose down
+```
+
+数据保留在 `mysql_data` 与 `redis_data` Volume。再次执行 `docker compose up --build`
+会重新检查 Migration，并幂等执行 Demo Seed。系统 Demo Script 固定公开 slug 为
+`mv-demo-first-case`，只创建或校验，不覆盖用户修改。
+
+也可使用项目命令：
+
+```powershell
+./scripts/mv.ps1 stack-up
+./scripts/mv.ps1 stack-down
+```
+
+AI 服务默认不进入可玩 P0 启动链，需要时显式启用：
+
+```powershell
+docker compose --profile ai up --build
+```
+
+## 仅启动开发依赖
 
 ```powershell
 ./scripts/mv.ps1 docker-up
@@ -89,9 +156,13 @@ MySQL 数据保存在 `mysql_data`，Redis AOF 保存在 `redis_data`。首次�
 ./scripts/mv.ps1 db-migrate
 ./scripts/mv.ps1 db-status
 ./scripts/mv.ps1 db-rollback
+./scripts/mv.ps1 db-seed
 ./scripts/mv.ps1 db-generate
 ./scripts/mv.ps1 db-check
 ```
+
+`db-seed` 独立运行 `backend/cmd/db-seed`，不会启动 API、WebSocket、游戏 Runtime
+或 AI。它要求数据库已完成 Migration。
 
 `db-generate` 使用 `backend/sqlc.yaml` 从迁移定义和
 `backend/internal/storage/queries/` 生成类型化 SQL 代码。生成目录
@@ -110,7 +181,7 @@ $env:MYSQL_MIGRATION_TEST_DSN = "mv_test:migration-test@tcp(127.0.0.1:3306)/mv_m
 
 ## 启动本地应用
 
-分别启动三个终端：
+不使用完整 Compose 栈时，可保留本地进程开发模式：
 
 ```powershell
 ./scripts/mv.ps1 dev
@@ -129,6 +200,18 @@ uv run --project ai_service python -m mysteryverse_ai.main
 - Web: `http://127.0.0.1:5173`
 - Go API: `http://127.0.0.1:8080`
 - Python AI: `http://127.0.0.1:8000`
+
+当前 Web 可玩路由：
+
+```text
+/login              注册与登录
+/                   公开剧本、公开房间和房间 ID 加入
+/rooms/{room_id}    等待房、准备、聊天和房主开局
+/games/{game_id}    角色、阶段、搜证、投票、暂停恢复和结算
+```
+
+当前实时同步使用 TanStack Query 轮询 REST Projection/Messages/Events。WebSocket
+仍受 Proposed ADR-002/004/005/006 门禁，不能描述为 GATE-WS 已通过。
 
 ## 用户与房间 API
 
@@ -152,9 +235,10 @@ POST  /api/v1/rooms/{room_id}/messages
 GET   /api/v1/rooms/{room_id}/events
 ```
 
-浏览器登录态保存在 `HttpOnly` `mv_session` Cookie；所有写请求需要
-`Origin`，登录后的写请求还需要响应签发的 `X-CSRF-Token`。等待房消息使用独立
-`room_messages.chat_seq`，不会修改 `room_events.seq` 或 `game_events.seq`。
+浏览器登录态保存在 `HttpOnly` `mv_session` Cookie；登录响应同时设置可读的
+`mv_session_csrf` Cookie，前端将其值作为 `X-CSRF-Token` 回传。所有写请求需要
+`Origin` 和 `Idempotency-Key`。等待房消息使用独立 `room_messages.chat_seq`，
+不会修改 `room_events.seq` 或 `game_events.seq`。
 
 前端 Mock 数据可使用
 `packages/contracts/examples/auth-session.json`、
@@ -172,6 +256,7 @@ GET  /api/v1/games/{game_id}/events
 GET  /api/v1/games/{game_id}/result
 GET  /api/v1/games/{game_id}/murder/me
 POST /api/v1/games/{game_id}/murder/reading-complete
+POST /api/v1/games/{game_id}/advance-phase
 GET  /api/v1/games/{game_id}/murder/search-points
 POST /api/v1/games/{game_id}/murder/searches
 GET  /api/v1/games/{game_id}/murder/clues
@@ -179,6 +264,8 @@ POST /api/v1/games/{game_id}/murder/votes
 GET  /api/v1/games/{game_id}/murder/votes
 POST /api/v1/games/{game_id}/pause
 POST /api/v1/games/{game_id}/resume
+POST /api/v1/games/{game_id}/leave
+POST /api/v1/games/{game_id}/rematch
 ```
 
 这些接口复用 Session/CSRF 和房间权限。ADR-004/ADR-005 尚未批准，因此事件版本与
@@ -259,6 +346,9 @@ GET http://127.0.0.1:8000/health/live
 GET http://127.0.0.1:8000/health/ready
 ```
 
+Go `/health/ready` 与 `/api/v1/health` 会执行 MySQL Ping；依赖不可用时返回
+`503 DEPENDENCY_UNAVAILABLE`。`/health/live` 只表示进程存活，不检查数据库。
+
 ## 统一命令
 
 ```powershell
@@ -268,12 +358,20 @@ GET http://127.0.0.1:8000/health/ready
 ./scripts/mv.ps1 format
 ./scripts/mv.ps1 check
 ./scripts/mv.ps1 smoke
+./scripts/mv.ps1 stack-up
+./scripts/mv.ps1 stack-down
 ./scripts/mv.ps1 db-test
 ```
 
 对应 Make 目标为 `build`、`test`、`lint`、`format`、`check`、`docker-up`、
-`docker-down`、`smoke`、`db-generate`、`db-migrate`、`db-status`、
-`db-check`、`db-rollback`、`db-test`。
+`docker-down`、`stack-up`、`stack-down`、`smoke`、`db-generate`、
+`db-migrate`、`db-status`、`db-check`、`db-rollback`、`db-seed`、`db-test`。
+
+一键栈启动后可用以下脚本验证 Demo Script、房间创建和开局初始化：
+
+```powershell
+./scripts/playable-smoke.ps1
+```
 
 ## Contracts
 

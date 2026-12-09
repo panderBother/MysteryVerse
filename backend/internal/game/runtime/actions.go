@@ -328,6 +328,9 @@ func (s *Service) applyAction(
 			}); err != nil {
 				return mapGameStorageError(err)
 			}
+			if err := s.roomPort.MarkResultReady(ctx, tx, session.RoomID, gameID, now); err != nil {
+				return err
+			}
 		} else if decision.State.PhaseDeadlineAt != nil &&
 			decision.State.PhaseKey != state.PhaseKey {
 			if err := s.createTimer(

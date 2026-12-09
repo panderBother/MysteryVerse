@@ -354,6 +354,35 @@ func (s *Service) idempotency(
 		RequestHash:    requestHash,
 		ExpiresAt:      s.now().UTC().Add(24 * time.Hour),
 	}); err != nil {
+		if isStorageCode(err, database.CodeConflict) {
+			// A concurrent request with the same idempotency key created the
+			// record first. Re-read it and replay like a sequential retry
+			// instead of surfacing the insert conflict as a domain error.
+			record, readErr := repo.GetIdempotencyRecord(ctx, sqlc.GetIdempotencyRecordParams{
+				Scope:          scope,
+				ActorScope:     actorScope,
+				IdempotencyKey: key,
+			})
+			if readErr == nil {
+				if !hmac.Equal(record.RequestHash, requestHash) {
+					return sqlc.IdempotencyRecord{}, false, apperror.New(
+						"IDEMPOTENCY_CONFLICT",
+						"The idempotency key was reused with a different request.",
+						false,
+						nil,
+					)
+				}
+				if record.Status != "completed" {
+					return sqlc.IdempotencyRecord{}, false, apperror.New(
+						"IDEMPOTENCY_CONFLICT",
+						"The previous request is still in progress.",
+						true,
+						nil,
+					)
+				}
+				return record, true, nil
+			}
+		}
 		return sqlc.IdempotencyRecord{}, false, mapRoomStorageError(err)
 	}
 	return sqlc.IdempotencyRecord{ID: recordID}, false, nil
@@ -395,10 +424,11 @@ func (s *Service) createInvitation(
 	maxUses uint32,
 	ttl time.Duration,
 	inviteeUserIDs []string,
-) (string, error) {
-	rawToken, err := randomToken()
+) (string, string, error) {
+	invitationID := s.ids.New()
+	rawToken, err := s.invitationToken(invitationID)
 	if err != nil {
-		return "", internalError()
+		return "", "", internalError()
 	}
 	var rule *json.RawMessage
 	if len(inviteeUserIDs) > 0 {
@@ -407,7 +437,7 @@ func (s *Service) createInvitation(
 		rule = &value
 	}
 	if err := repo.CreateInvitationToken(ctx, sqlc.CreateInvitationTokenParams{
-		ID:              s.ids.New(),
+		ID:              invitationID,
 		RoomID:          roomID,
 		CreatedBy:       createdBy,
 		TokenHash:       hashToken(rawToken),
@@ -415,9 +445,18 @@ func (s *Service) createInvitation(
 		ExpiresAt:       s.now().UTC().Add(ttl),
 		InviteeRuleJson: rule,
 	}); err != nil {
-		return "", mapRoomStorageError(err)
+		return "", "", mapRoomStorageError(err)
 	}
-	return rawToken, nil
+	return rawToken, invitationID, nil
+}
+
+func (s *Service) invitationToken(invitationID string) (string, error) {
+	if err := id.Validate(invitationID); err != nil {
+		return "", fmt.Errorf("validate invitation id: %w", err)
+	}
+	mac := hmac.New(sha256.New, s.hmacKey)
+	_, _ = mac.Write([]byte("room-invitation:" + invitationID))
+	return invitationID + ":" + base64.RawURLEncoding.EncodeToString(mac.Sum(nil)), nil
 }
 
 func invitationAllows(rule *json.RawMessage, userID string) bool {

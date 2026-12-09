@@ -75,6 +75,7 @@ API 不暴露 `secret_payload_id`、密文、KMS、Redis key、内部 Prompt、�
 | Header | 必需 | 用途 |
 | --- | --- | --- |
 | `Cookie: mv_session=...` | 登录接口外必需 | 服务端 Session |
+| `Cookie: mv_session_csrf=...` | 登录成功后由浏览器读取 | 可读 CSRF Token；不得包含 Session Token |
 | `X-CSRF-Token` | 所有非 GET/HEAD 请求必需 | CSRF 防护 |
 | `Idempotency-Key` | 所有会产生持久状态变化的非 GET 请求必需 | 幂等 |
 | `X-Request-Id` | 建议 | 链路追踪 |
@@ -82,6 +83,12 @@ API 不暴露 `secret_payload_id`、密文、KMS、Redis key、内部 Prompt、�
 | `X-Client-Platform` | 可选 | `web`、`admin`、测试端 |
 | `Origin` | 浏览器请求必需 | 服务端校验允许来源 |
 | `If-Match` | 编辑器条件更新建议 | 行版本条件 |
+
+健康检查语义：
+
+- `GET /health/live`：进程存活，不检查外部依赖。
+- `GET /health/ready` 与 `GET /api/v1/health`：检查 MySQL 连接；失败返回
+  `503 DEPENDENCY_UNAVAILABLE`，不得返回伪 ready。
 
 ### 1.3 成功响应信封
 
@@ -184,7 +191,9 @@ API 不暴露 `secret_payload_id`、密文、KMS、Redis key、内部 Prompt、�
 MVP 采用服务端 Session，不使用长期浏览器 JWT：
 
 1. 登录成功后服务端创建 `user_sessions`。
-2. 浏览器保存 `HttpOnly + Secure + SameSite=Lax` 的 `mv_session` Cookie。
+2. 浏览器保存 `HttpOnly + Secure + SameSite=Lax` 的 `mv_session` Cookie，并保存
+   可读的 `mv_session_csrf` Cookie。后者只含 CSRF Token，页面必须通过
+   `X-CSRF-Token` 回传，不能用于认证。
 3. 非 GET 请求必须同时发送 `X-CSRF-Token`，服务端校验 Session、CSRF、Origin。
 4. WebSocket 先调用 `POST /api/v1/realtime/tickets` 获取一次性 `ws_ticket`。
 5. `ws_ticket` 绑定 `user_id + room_id + purpose + nonce`，短有效期、单次使用。
@@ -196,7 +205,8 @@ MVP 采用服务端 Session，不使用长期浏览器 JWT：
 
 - MVP 首个 Provider 固定为 `email`；API 接收邮件地址和密码，不实现验证码或第三方 OAuth。
 - 密码仅在 TLS 请求体中传输，服务端使用 Argon2id PHC 哈希保存，禁止记录原文。
-- 注册、登录成功返回一次性 CSRF Token；浏览器 Session Token 仅写入 `HttpOnly` Cookie，API 和日志均不回显 Cookie 值。
+- 注册、登录成功返回 CSRF Token，并同时写入 Session Cookie 与可读 CSRF Cookie；
+  浏览器 Session Token 仅写入 `HttpOnly` Cookie，API 和日志均不回显 Cookie 值。
 - 幂等重放注册不会保存或复用原始 Session Token；服务端返回同一用户并签发新的短期 Session。
 - 非 GET 请求必须带允许的 `Origin`；已登录写请求还必须带 `X-CSRF-Token`。
 
@@ -375,8 +385,9 @@ deadline 可触发推进。客户端不能提交阶段序号、事件、身份�
 | R04 | POST | `/api/v1/rooms/{room_id}/join` | 加入房间 | `session_csrf` |
 | R05 | POST | `/api/v1/rooms/{room_id}/leave` | 离开房间 | `room_member` |
 | R06 | POST | `/api/v1/rooms/{room_id}/ready` | 设置准备状态 | `room_player` |
-| R07 | POST | `/api/v1/rooms/{room_id}/invitations` | 创建邀请 | `room_member` |
-| R08 | POST | `/api/v1/invitations/resolve` | 解析邀请并获取加入目标 | `session` |
+| R07 | POST | `/api/v1/rooms/{room_id}/invitations` | 创建邀请 | `host` |
+| R07B | POST | `/api/v1/rooms/{room_id}/invitations/revoke` | 撤销房间当前有效邀请 | `host` |
+| R08 | POST | `/api/v1/invitations/resolve` | 解析邀请并获取加入目标 | `anonymous/session` |
 | R09 | POST | `/api/v1/rooms/{room_id}/start` | 开局 | `host` |
 | R10 | POST | `/api/v1/rooms/{room_id}/host-actions` | 房主控制动作 | `host` |
 | R11 | POST | `/api/v1/realtime/tickets` | 获取一次性 WebSocket ticket | `room_member` |
@@ -398,6 +409,10 @@ deadline 可触发推进。客户端不能提交阶段序号、事件、身份�
 | G08 | POST | `/api/v1/games/{game_id}/dm-turns` | AI DM 回合 | `game_player` |
 | G09 | POST | `/api/v1/games/{game_id}/pause` | 暂停游戏 | `host/game_player` |
 | G10 | POST | `/api/v1/games/{game_id}/resume` | 恢复游戏 | `host/game_player` |
+| G11 | POST | `/api/v1/games/{game_id}/leave` | 放弃当前游戏席位 | `game_player` |
+| G12 | POST | `/api/v1/games/{game_id}/rematch` | 创建同剧本版本的新 Room | `game_player`（已结束局） |
+| G13 | GET | `/api/v1/me/history` | 查询当前用户游戏历史列表 | `authenticated user` |
+| G14 | GET | `/api/v1/me/history/{game_id}` | 查询历史对局结算详情 | `history game participant` |
 
 ### 3.5 剧本杀
 
@@ -405,6 +420,7 @@ deadline 可触发推进。客户端不能提交阶段序号、事件、身份�
 | --- | --- | --- | --- | --- |
 | M01 | GET | `/api/v1/games/{game_id}/murder/me` | 我的角色与阶段状态 | `game_player` |
 | M02 | POST | `/api/v1/games/{game_id}/murder/reading-complete` | 标记角色阅读完成 | `game_player` |
+| M02A | POST | `/api/v1/games/{game_id}/advance-phase` | 房主推进允许手动推进的阶段 | `host/game_player` |
 | M03 | GET | `/api/v1/games/{game_id}/murder/search-points` | 可搜证点位 | `game_player` |
 | M04 | POST | `/api/v1/games/{game_id}/murder/searches` | 执行搜证 | `game_player` |
 | M05 | GET | `/api/v1/games/{game_id}/murder/clues` | 查看已解锁线索 | `game_player` |
@@ -631,6 +647,7 @@ deadline 可触发推进。客户端不能提交阶段序号、事件、身份�
 - 响应示例：`{"data":{"script_id":"01J9Z3K4M7Q2R8T5V6W1X30000","title":"雾港最后一班船","summary":"一艘没有归期的船。","game_type":"script_murder","players":{"min":4,"max":8},"duration_minutes":90,"difficulty":"standard","public_version":{"id":"01J9Z3K4M7Q2R8T5V6W1XW0000","version_no":3,"published_at":"2026-11-20T18:00:00Z"},"rating":{"score":4.6,"count":28},"viewer_capabilities":["create_room","favorite"]}}`
 - 权限规则：公开视图不含私密角色本、真相和搜索点隐藏信息；作者编辑视图需 owner。
 - Task 7 实现说明：匿名 S03 只返回当前公开版本；作者使用受保护的 S13 获取 Draft/Editor 视图。
+- PLAY-009 实现说明：当前实现不接受 `version_id/view` 查询参数；服务端只使用 `published_version_id`，返回嵌套 `{script,version,content}`。`content.characters` 仅含 `public|room|role|role_group|player` 可见性的公开档案/目标，`content.search_points` 仅含 `public|room`；线索、结局、资产、章节与 point-clue 映射不返回。
 - 错误码：`CONTENT_NOT_FOUND`、`FORBIDDEN_VIEW`、`CONTENT_UNAVAILABLE`。
 - 幂等性：GET 安全可重试。
 
@@ -947,26 +964,37 @@ deadline 可触发推进。客户端不能提交阶段序号、事件、身份�
 #### R07 创建邀请
 
 - 方法与 URL：`POST /api/v1/rooms/{room_id}/invitations`
-- 鉴权/权限：`room_member`；等待阶段。
-- 请求字段：`max_uses`、`expires_in_seconds`、`invitee_user_ids` 可选。
+- 鉴权/权限：`session_csrf + host`；仅 `waiting` 房间。
+- 请求字段：`max_uses`、`expires_in_seconds`、`invitee_user_ids` 可选；默认 10 次、1 小时，上限 100 次和 7 天。
 - 请求示例：`{"max_uses":10,"expires_in_seconds":3600,"invitee_user_ids":["01J9Z3K4M7Q2R8T5V6W1XB0000"]}`
 - 响应结构：`invitation_token`、`share_url`、`expires_at`、`max_uses`。
-- 响应示例：`{"data":{"invitation_token":"01J9Z3K4M7Q2R8T5V6W1X3WG88","share_url":"https://mysteryverse.example/invite/01J9Z3K4M7Q2R8T5V6W1X3WG88","expires_at":"2026-11-20T21:00:00Z","max_uses":10}}`
-- 权限规则：邀请不绕过密码、黑名单、人数和登录要求；token 只存哈希。
-- 错误码：`ROOM_NOT_WAITING`、`NOT_ROOM_MEMBER`、`INVITATION_CREATE_FORBIDDEN`。
-- 幂等性：`Idempotency-Key` 必需；同键返回同一 token，不重复增加使用额度。
+- 响应示例：`{"data":{"invitation_token":"01J9Z3K4M7Q2R8T5V6W1X3WG88","share_url":"/invite/01J9Z3K4M7Q2R8T5V6W1X3WG88","expires_at":"2026-11-20T21:00:00Z","max_uses":10}}`
+- 权限规则：仅房主可创建；`invitee_user_ids` 形成目标用户允许名单。加入仍由 R04 服务端校验密码、黑名单、人数、席位、状态和登录；数据库只保存 `token_hash`。
+- 错误码：`AUTH_REQUIRED`、`ROOM_NOT_FOUND`、`ROOM_CLOSED`、`ROOM_NOT_WAITING`、`HOST_REQUIRED`、`VALIDATION_ERROR`。
+- 幂等性：`Idempotency-Key` 必需；同键且同 payload 返回同一邀请/token，不重复新增邀请。
+
+#### R07B 撤销邀请
+
+- 方法与 URL：`POST /api/v1/rooms/{room_id}/invitations/revoke`
+- 鉴权/权限：`session_csrf + host`；仅 `waiting` 房间。
+- 请求字段：空 JSON `{}`。
+- 响应结构：`revoked_count`、`room_id`。
+- 响应示例：`{"data":{"revoked_count":2,"room_id":"01J9Z3K4M7Q2R8T5V6W1X20000"}}`
+- 权限规则：原子撤销该房间所有未撤销邀请；不修改历史记录或旧对局事件。
+- 错误码：`AUTH_REQUIRED`、`ROOM_NOT_FOUND`、`ROOM_CLOSED`、`ROOM_NOT_WAITING`、`HOST_REQUIRED`。
+- 幂等性：`Idempotency-Key` 必需；重复请求返回幂等成功，不重复统计撤销数。
 
 #### R08 解析邀请
 
 - 方法与 URL：`POST /api/v1/invitations/resolve`
-- 鉴权/权限：`session`。
+- 鉴权/权限：`anonymous/session`；要求 Origin，可选 Session，不需要 CSRF，因为语义为只读解析。
 - 请求字段：`invitation_token`。
 - 请求示例：`{"invitation_token":"01J9Z3K4M7Q2R8T5V6W1X3WG88"}`
-- 响应结构：`room_id`、`game_type`、`script_summary`、`requires_password`、`joinable`。
-- 响应示例：`{"data":{"room_id":"01J9Z3K4M7Q2R8T5V6W1X20000","game_type":"script_murder","script_summary":{"title":"雾港最后一班船","players":{"min":6,"max":6}},"requires_password":true,"joinable":true}}`
-- 权限规则：解析不代表加入，不扩大内容或房间权限；无效/过期 token 不返回房间私密信息。
-- 错误码：`INVITATION_INVALID`、`INVITATION_EXPIRED`、`ROOM_CLOSED`、`ROOM_FULL`。
-- 幂等性：GET 语义，POST 建议带 `Idempotency-Key`；不产生状态变化。
+- 响应结构：`room_id`、`room_title`、`game_type`、`script_title`、`room_status`、`player_count`、`capacity`、`requires_login`、`requires_password`、`joinable`、`expires_at`。
+- 响应示例：`{"data":{"room_id":"01J9Z3K4M7Q2R8T5V6W1X20000","room_title":"雾港最后一班船","game_type":"script_murder","script_title":"雾港最后一班船","room_status":"waiting","player_count":2,"capacity":{"min":2,"max":6},"requires_login":true,"requires_password":true,"joinable":true,"expires_at":"2026-11-20T21:00:00Z"}}`
+- 权限规则：解析不代表加入；匿名用户仅返回加入决策所需最小信息，且 `requires_login=true`。无效、撤销、目标不允许或超用统一不返回房间信息。
+- 错误码：`INVITATION_INVALID`、`INVITATION_EXPIRED`、`ROOM_CLOSED`、`ROOM_NOT_WAITING`、`ROOM_FULL`。
+- 幂等性：GET 语义；不消耗使用次数、不改变状态。
 
 #### R09 开始游戏
 
@@ -1162,6 +1190,70 @@ deadline 可触发推进。客户端不能提交阶段序号、事件、身份�
 - 错误码：`HOST_REQUIRED`、`PAUSE_NOT_ALLOWED`、`STATE_VERSION_STALE`、`STATE_VERSION_CONFLICT`、`IDEMPOTENCY_CONFLICT`。
 - 幂等性：`Idempotency-Key` 必需；重复同 payload 返回首次结果。
 
+#### G11 放弃游戏席位
+
+- 方法与 URL：`POST /api/v1/games/{game_id}/leave`
+- 鉴权/权限：`game_player`；运行中或暂停中可放弃，已结束游戏返回当前只读状态。
+- 请求字段：无 body；Header 必带 `Idempotency-Key`。
+- 响应结构：`player_id`、`status`、`room_status`、`new_host_user_id`、
+  `state_version`、`event_seq`。
+- 权限规则：退出玩家标记为 `left`；仍在线玩家继续游戏。房主退出时房主权限转移
+  给最早加入的有效玩家；最后一名玩家退出后游戏与房间进入异常结算/ResultReady。
+- 错误码：`GAME_NOT_FOUND`、`NOT_GAME_PLAYER`、`ROOM_CLOSED`、
+  `STATE_VERSION_CONFLICT`。
+- 幂等性：`Idempotency-Key` 必需；同一玩家重复请求返回当前状态，不重复增加版本。
+
+#### G12 创建 Rematch Room
+
+- 方法与 URL：`POST /api/v1/games/{game_id}/rematch`
+- 鉴权/权限：原 GameSession 参与者；原游戏状态为 `completed` 或 `aborted`，且
+  GameResult 已持久化。
+- 请求字段：无 body；Header 必带 `Idempotency-Key`。
+- 响应结构：`source_game_id`、`room`、`host`、`participant_candidates`、
+  `room_event_seq`、`replay`。
+- 权限规则：不复用原 GameSession；新 Room 绑定同一 Script Version；发起人成为
+  Host；候选参与者通过 ordinary Room Join 加入；新成员重新 Ready。
+- 错误码：`GAME_NOT_FOUND`、`GAME_NOT_FINISHED`、`RESULT_NOT_READY`、
+  `NOT_GAME_PLAYER`、`CONTENT_UNAVAILABLE`、`IDEMPOTENCY_CONFLICT`。
+- 幂等性：复用 Room Create 幂等机制；同用户同键同 payload 返回同一新 Room。
+
+#### G13 查询当前用户游戏历史列表
+
+- 方法与 URL：`GET /api/v1/me/history?page={page}&page_size={page_size}`
+- 鉴权/权限：Session 认证；仅返回当前用户参与的已结束 GameSession（`completed`
+  或 `aborted`）且 GameResult 已持久化的记录。
+- Query 参数：`page` 默认 `1`，最小 `1`；`page_size` 默认 `10`，最大 `50`。
+- 排序：`COALESCE(settled_at, ended_at, updated_at) DESC, game_id DESC` 稳定组合排序。
+- 响应结构：`items[]`（`game_id`、`room_id`、`game_type`、`game_status`、`script_id`、
+  `script_title`、`script_version_id`、`result_code`、`winner_team`、`my_faction`、
+  `my_team`、`outcome`、`player_count`、`started_at`、`finished_at`、
+  `duration_seconds`）、`page`、`page_size`、`total`、`stats`
+  （`total_games`、`completed_games`、`wins`、`losses`、`draws`）。
+- 统计口径：`completed_games`/胜负/平局只统计 `status=completed` 的对局；
+  `total_games` 包含 aborted；未开始、运行中、已取消不计入 completed。
+- Outcome 映射（基于既有引擎结算，不引入新胜负规则）：completed 且
+  winner_team=`innocents` 时我方阵营为 `civilian`/`innocents` → win，否则 loss；
+  winner_team=`culprit` 时我方阵营为 `culprit` → win，否则 loss；`none`/空 →
+  draw；aborted → `unknown`。
+- 错误码：`AUTH_REQUIRED`、`VALIDATION_ERROR`、`DEPENDENCY_ERROR`。
+- 安全边界：不返回 D2-D4 正文、GameEvent、私密线索、Prompt 或 Memory 内容。
+
+#### G14 查询历史对局结算详情
+
+- 方法与 URL：`GET /api/v1/me/history/{game_id}`
+- 鉴权/权限：Session 认证；必须为该 GameSession 参与者；游戏已结束且结果已持久化。
+- 响应结构：`game_id`、`room_id`、`game_type`、`game_status`、`script_id`、
+  `script_title`、`script_version_id`、`result_id`、`result_code`、`winner_team`、
+  `summary`、`my_player_id`、`my_role`、`players[]`（`player_id`、`display_name`、
+  `seat_no`、`status`、`role`）、`started_at`、`finished_at`、`settled_at`、
+  `duration_seconds`、`outcome`。
+- 角色展示规则：当前用户自己的角色始终可见；其他玩家角色仅在
+  `assignment_status=revealed` 时可见；aborted 对局不揭示他人角色。
+  角色数据仅包含 `character_id`、`role_name`、`faction_key`，不含私密剧本正文。
+- 错误码：`AUTH_REQUIRED`、`GAME_NOT_FOUND`、`NOT_GAME_PLAYER`、
+  `GAME_NOT_FINISHED`、`RESULT_NOT_READY`、`DEPENDENCY_ERROR`。
+- 幂等性：只读接口，无幂等键要求。
+
 ---
 
 ## 6. 三类游戏模式接口契约
@@ -1191,6 +1283,21 @@ deadline 可触发推进。客户端不能提交阶段序号、事件、身份�
 - 权限规则：只能标记本人；重复请求不改变他人完成状态。
 - 错误码：`PHASE_NOT_ALLOWED`、`ROLE_NOT_BOUND`、`STATE_VERSION_CONFLICT`。
 - 幂等性：`Idempotency-Key` 必需；重复请求返回当前 completed 状态。
+
+#### M02A 房主推进阶段
+
+- 方法与 URL：`POST /api/v1/games/{game_id}/advance-phase`
+- 鉴权/权限：`game_player`；必须是房主；当前阶段必须在
+  `available_actions` 中返回 `advance_phase`。
+- 请求字段：`expected_version`。
+- 请求示例：`{"expected_version":18}`
+- 响应结构：`intent_id`、`status`、`result_code`、`state_version`、`event_seq`、
+  `event_range`。
+- 权限规则：投票和结算阶段不能手动推进；阶段推进必须由领域状态机验证，不能由
+  前端直接指定目标阶段。
+- 错误码：`ACTION_NOT_ALLOWED`、`PHASE_NOT_ALLOWED`、
+  `STATE_VERSION_CONFLICT`、`IDEMPOTENCY_CONFLICT`。
+- 幂等性：`Idempotency-Key` 必需；相同 payload 重放返回原 Intent 结果。
 
 #### M03 获取可搜证点位
 

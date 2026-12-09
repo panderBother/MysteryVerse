@@ -237,6 +237,89 @@ INSERT INTO user_sanctions (
 		t.Fatalf("HostAction(close) status = %s", closed.RoomStatus)
 	}
 
+	hostManagedRoom, err := service.Create(ctx, hostID, CreateInput{
+		ScriptVersionID:  versionID,
+		GameType:         "script_murder",
+		Title:            "Host Managed Room",
+		Visibility:       "public",
+		Capacity:         Capacity{Min: 1, Max: 3},
+		ModeConfig:       map[string]any{},
+		PrivacyConfirmed: true,
+	}, integrationKey())
+	if err != nil {
+		t.Fatalf("Create(host managed) error = %v", err)
+	}
+	roomIDs = append(roomIDs, hostManagedRoom.Room.ID)
+	if _, err := service.Join(
+		ctx,
+		playerID,
+		hostManagedRoom.Room.ID,
+		JoinInput{},
+		integrationKey(),
+	); err != nil {
+		t.Fatalf("Join(host managed player) error = %v", err)
+	}
+	thirdJoin, err := service.Join(
+		ctx,
+		thirdID,
+		hostManagedRoom.Room.ID,
+		JoinInput{},
+		integrationKey(),
+	)
+	if err != nil {
+		t.Fatalf("Join(host managed third) error = %v", err)
+	}
+	hostManagedProjection, err := service.Projection(ctx, hostID, hostManagedRoom.Room.ID)
+	if err != nil {
+		t.Fatalf("Projection(host managed) error = %v", err)
+	}
+	transferred, err := service.HostAction(ctx, hostID, hostManagedRoom.Room.ID, HostActionInput{
+		Action:               "transfer_host",
+		TargetMemberID:       thirdJoin.Member.ID,
+		ExpectedRoomEventSeq: hostManagedProjection.RoomEventSeq,
+	}, integrationKey())
+	if err != nil {
+		t.Fatalf("HostAction(transfer_host) error = %v", err)
+	}
+	_, err = service.HostAction(ctx, hostID, hostManagedRoom.Room.ID, HostActionInput{
+		Action:               "kick",
+		TargetMemberID:       thirdJoin.Member.ID,
+		ExpectedRoomEventSeq: transferred.RoomEventSeq,
+	}, integrationKey())
+	if !hasRoomAppCode(err, "HOST_REQUIRED") {
+		t.Fatalf("HostAction(old host) error = %v", err)
+	}
+	playerMemberID := ""
+	for _, member := range hostManagedProjection.Members {
+		if member.UserID == playerID {
+			playerMemberID = member.ID
+			break
+		}
+	}
+	if playerMemberID == "" {
+		t.Fatal("player member was not found")
+	}
+	kicked, err := service.HostAction(ctx, thirdID, hostManagedRoom.Room.ID, HostActionInput{
+		Action:               "kick",
+		TargetMemberID:       playerMemberID,
+		ExpectedRoomEventSeq: transferred.RoomEventSeq,
+		Reason:               "integration kick",
+	}, integrationKey())
+	if err != nil {
+		t.Fatalf("HostAction(kick) error = %v", err)
+	}
+	if len(kicked.Members) != 2 {
+		t.Fatalf("HostAction(kick) members = %d, want 2", len(kicked.Members))
+	}
+	closedByNewHost, err := service.HostAction(ctx, thirdID, hostManagedRoom.Room.ID, HostActionInput{
+		Action:               "close",
+		ExpectedRoomEventSeq: kicked.RoomEventSeq,
+		Reason:               "integration closed",
+	}, integrationKey())
+	if err != nil || closedByNewHost.RoomStatus != "cancelled" {
+		t.Fatalf("HostAction(new host close) = %#v, %v", closedByNewHost, err)
+	}
+
 	startedRoom, err := service.Create(ctx, hostID, CreateInput{
 		ScriptVersionID:  versionID,
 		GameType:         "script_murder",

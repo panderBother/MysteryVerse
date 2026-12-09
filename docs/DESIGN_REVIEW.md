@@ -133,7 +133,9 @@
 | TASK-006 | Low | API `U10` 与 PRD `U-10` 编号语义冲突 | 否 |
 | DOC-001 | Low | 任务引用的 `docs/PRD.md` 实际不存在 | 否 |
 
-总计：**1 Critical、13 High、12 Medium、2 Low**。
+| TASK-007 | Low | 用户 PLAY-007 指令与 `docs/TASKS.md` 已有 PLAY-007 WebSocket 编号冲突 | 否 |
+
+总计：**1 Critical、13 High、12 Medium、3 Low**。
 
 ---
 
@@ -1552,6 +1554,62 @@ DQ-19 已落地：
 
 阻塞审计见
 [`task-11-approval-blockers.md`](./architecture/task-11-approval-blockers.md)。
+
+
+---
+
+## 15. PLAY-007 指令编号冲突记录
+
+用户在 2026-12-01 下达的 `PLAY-007` 指令是 Script Detail / Room Creation，但
+`docs/TASKS.md` 中既有 `PLAY-007` 已保留为 WebSocket 实时同步且状态为
+`BLOCKED`。为避免覆盖既有任务编号，本轮实现登记为 `PLAY-009`，并以用户指令
+别名引用 `PLAY-007`。该记录不改变 DQ 或 ADR 状态。
+
+
+---
+
+## 16. PLAY-011 验证阶段发现与修复记录
+
+PLAY-011 为 Room Invitation E2E Verification 验证阶段任务。以下问题在真实
+浏览器 E2E 和真实 MySQL 集成/并发测试中发现并修复，未改变 DQ/ADR 状态。
+
+### 16.1 已修复 Bug
+
+| 编号 | 文件 | 问题 | 修复方式 |
+| --- | --- | --- | --- |
+| PL11-B01 | `backend/internal/game/runtime/control.go` | `PlayerExit` 中 `result.RoomStatus = "result_ready"` 被后续 `result = LeaveGameResult{RoomStatus: roomStatus}` 覆盖，导致最后玩家离开后房间未进入 `room.result_ready` | 先缓存 `roomStatus`，在 `MarkResultReady` 成功后设 `roomStatus = "result_ready"` |
+| PL11-B02 | `backend/internal/room/helpers.go` | 并发同 Idempotency-Key 的 `CreateInvitation`，败者 INSERT 撞 `uq_idempotency_records_key` 后被 `mapRoomStorageError` 误映射为 `ROOM_NOT_WAITING`，未走 replay | `s.idempotency` 在 `CodeConflict` 时重读记录；requestHash 相同且 completed 则正确 replay，否则返回 `IDEMPOTENCY_CONFLICT` |
+| PL11-B03 | `backend/internal/seed/seeder_integration_test.go` | `PingTimeout: 3` 等裸数字被解释为 3 纳秒 `time.Duration`，导致 dial i/o timeout 必现失败 | 改为 `5*time.Minute / time.Minute / 3*time.Second` 等正确单位 |
+| PL11-B04 | `backend/internal/seed/seeder_integration_test.go` | `SessionTTL: 60*60` 等同类纳秒误传导致 Session 立即过期、房间创建即 `ROOM_CLOSED` | 改为 `time.Hour / 24*time.Hour / time.Minute` |
+| PL11-B05 | `backend/internal/seed/seeder_integration_test.go` | `cleanupDemoSeed` FK 顺序错误（先删 `scripts` 后删 `script_versions`），且无法清理 E2E 共享库中引用 demo version 的房间/游戏/邀请残留 | 按依赖顺序先清理 game/room/invitation 数据再删 seed 行；queries/args 校验已内置 |
+| PL11-B06 | `backend/internal/room/http.go` | Revoke handler 中指针解引用错误（前一轮发现） | 修正指针解引用 |
+
+### 16.2 剩余风险
+
+- `mapRoomStorageError` 全局 `CodeConflict → ROOM_NOT_WAITING` 映射仍存在；
+  本轮仅修复了 idempotency 路径，未逐路径审计全局影响面。
+- Docker/Compose 容器化启动链验证仍 `NOT VERIFIED`。
+- WebSocket 实时邀请状态推送不在本轮范围（ADR-002/004/005/006 仍为 Proposed）。
+
+## 17. PLAY-008 验证阶段记录
+
+PLAY-008 使用两个独立 Browser Context 和真实 MySQL/API/Web 完成 Demo 案件生命
+周期验证，未改变 DQ/ADR 状态，也未新增实时通信实现。
+
+### 17.1 已验证边界
+
+- 双用户注册、邀请加入、Ready、开局、读阶段、搜证、投票、结算、历史和 Rematch。
+- 私有角色文件按 Viewer 投影；未授权局外用户访问 game projection/私有行动返回 403。
+- 非法投票被拒绝且 `state_version` 不变；结束后提交行动被拒绝。
+- Rematch 绑定原 `script_version_id`；旧局保持 completed，新局独立 running。
+
+### 17.2 本轮记录的限制
+
+| 项 | 状态 | 说明 |
+| --- | --- | --- |
+| 双人独立搜证 | PARTIAL | Demo 剧本当前只有一个全局可耗尽搜证点；A 搜查后 B 无法搜查同一 point。闭环由 B 的读阶段和投票真实行动覆盖，后续如要求每人都搜证需扩充 Demo SearchPoint。 |
+| 实时同步 | REST ONLY | 本轮使用现有 REST 刷新/轮询；未实现或宣称 WebSocket。 |
+| Docker/Compose | NOT VERIFIED | 本轮不修改 Docker/Compose。 |
 
 ---
 

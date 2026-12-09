@@ -1,0 +1,236 @@
+# MysteryVerse Playable MVP Status
+
+> 日期：2026-12-09
+> 状态类型：Current implementation index
+> 目标：以本地可启动、多人加入、完成一局推理游戏为当前开发主线。
+> 边界：DQ-22、DQ-20、ADR-001/002/004/005/006/007/008 与 AI DM 状态未被本文件改变。
+
+## 1. 状态定义
+
+| 状态 | 含义 |
+| --- | --- |
+| `IMPLEMENTED` | 代码存在并通过编译/类型检查，但可能未做过完整业务验证 |
+| `TESTED` | 有自动化测试覆盖当前实现边界 |
+| `VERIFIED` | 在真实启动的完整环境中做过可复现验证 |
+| `PARTIAL` | 只覆盖流程的一部分，或缺少关键协作/异常路径 |
+| `NOT IMPLEMENTED` | 当前没有实际实现 |
+| `BLOCKED` | 受未批准决策、外部环境或前置能力阻断 |
+
+## 2. 当前仓库与启动状态
+
+| 项目 | 状态 | 实际证据 |
+| --- | --- | --- |
+| Monorepo 与依赖清单 | IMPLEMENTED | `package.json`、`backend/go.mod`、`ai_service/pyproject.toml` |
+| Web 构建配置 | IMPLEMENTED / TESTED | React、Vite、TypeScript、Tailwind、Vitest |
+| Go API 入口 | IMPLEMENTED | `backend/cmd/api/main.go` |
+| MySQL Migration | IMPLEMENTED / TESTED | `backend/migrations/00001` 至 `00009` |
+| Python AI 服务 | IMPLEMENTED / TESTED | 非 P0，当前 Mock Provider 可用 |
+| Docker Compose | IMPLEMENTED / STATIC-VERIFIED | 包含 MySQL、Redis、Migration、Seed、Go API、Web；AI 使用独立 `ai` Profile |
+| 当前机器 Docker/MySQL/Redis | BLOCKED | `stack-preflight` 确认 Docker CLI 缺失、当前用户非管理员；WSL Ubuntu 存在但 Docker Desktop 集成失效；本机 MySQL 凭据不可用 |
+| 完整应用真实启动 | NOT VERIFIED | Web 可单独启动；Go API 需要可连接的 MySQL，当前机器无法完成完整链路验证 |
+
+## 3. 可玩性矩阵
+
+| 环节 | 当前实现状态 | 当前测试状态 | 前置依赖 | 缺失内容 | 玩家体验影响 | 优先级 | 下一步 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| A. 登录和用户系统 | IMPLEMENTED | TESTED（Go + Web） | MySQL、Session/Cookie | 无找回密码/邮箱验证；真实 E2E 未验证 | 玩家可以注册、登录、登出 | P1 | 启动真实 MySQL 做端到端验证 |
+| B. 游戏首页 | IMPLEMENTED | TESTED（Web 组件/HTTP） | `/me`、剧本和房间目录 | 真实 Seed 数据尚未在本地 MySQL 验证 | 玩家能看见可玩剧本与公开房间 | P1 | 执行 Docker Seed 验证 |
+| C. 房间创建 | IMPLEMENTED | TESTED（Go HTTP/Service） | 已发布可玩剧本版本 | Demo Seed 的 MySQL/Docker 链路尚未验证 | 有剧本时可创建公开房间 | P1 | 执行 Seed + Room Smoke |
+| D. 房间加入 | IMPLEMENTED | TESTED（Go Unit/HTTP + Web 组件） | 邀请 token、房间状态、Session/CSRF | 短房间码、批量定向邀请通知和真实 MySQL/浏览器 E2E 未验证 | 房主可分享链接；玩家可匿名查看邀请、登录返回并加入 | P1 | 真实 DB/多浏览器 E2E；短房间码后续增强 |
+| E. 房间成员管理 | IMPLEMENTED | TESTED（Go + Web 交互） | 房间成员投影、房主权限 | 断线超时自动转移仍待后续 | 房主可踢人、转移房主和关闭房间 | P1 | 补充多实例/断线自动转移 |
+| F. 房间聊天 | PARTIAL | TESTED（REST） | 房间成员、限流 | 无 WebSocket；前端 2 秒轮询 | 可以聊天，但实时性有限 | P2 | WebSocket 仍需 ADR-002/006 批准 |
+| G. 玩家准备 | IMPLEMENTED | TESTED（Go + Web API） | 房间等待状态 | 无自动重连标记 | 玩家可以准备/取消准备 | P1 | 增加断线状态 |
+| H. 游戏开始 | IMPLEMENTED | TESTED（Go Service/HTTP integration） | 全员准备、角色数与玩家数一致 | Demo Seed 真实 DB 启动尚未验证 | 满足条件时房主可开局 | P2 | Docker Stack + Seed Integration |
+| I. 角色分配 | IMPLEMENTED | TESTED（Go） | 可编译剧本、席位快照 | Demo 使用公开角色档案；私密正文未绕过 AAD 门禁 | 玩家可查看自己的身份和公开目标 | P2 | Docker Stack + Seed Integration |
+| J. 游戏阶段管理 | PARTIAL | TESTED（Domain + Go integration） | 阶段配置、StateVersion | ADR-004/005 仍 Proposed；Timer Worker 未完成 | 支持阅读完成、房主推进和 HTTP `advance-phase` | P2 | Timer/自动推进后续补 |
+| K. 玩家行动 | PARTIAL | TESTED（Go + Web API） | 当前阶段、角色权限 | 质询/讨论等复杂行动未进入当前闭环 | 阅读完成、搜证、投票可操作 | P2 | 先完成当前最小案件闭环 |
+| L. 投票 | IMPLEMENTED | TESTED（Go + Web API） | 投票阶段、投票资格 | 平票重投和复杂组合规则未冻结 | 玩家可提交指控或弃权 | P2 | 保持候选规则，不擅自冻结 DSL |
+| M. 游戏状态同步 | PARTIAL | TESTED（REST） | Projection/Events | WebSocket/SSE 未批准或未实现 | 前端 2.5 秒轮询，可恢复但非实时 | P2 | GATE-WS 后替换轮询 |
+| N. 胜负判定 | IMPLEMENTED | TESTED（Go） | 投票完成或超时 | 复杂阵营/组合目标未冻结 | 当前支持唯一指认/平票规则 | P2 | 继续使用已实现候选规则 |
+| O. 结算 | IMPLEMENTED | TESTED（Go + Web API） | game_results | AI 点评仍 P1/Blocked | 可查看结果、胜方和揭示角色 | P2 | 端到端截图/回归 |
+| P. 退出与重开 | IMPLEMENTED | TESTED（Unit + Web）；DB Integration SKIPPED | Game Result、Script Version、Room Create | 真实 MySQL Rematch E2E 未验证 | 可创建同剧本版本的新 Room 并重新准备 | P0 | 真实 API/MySQL 验证 |
+| Q. 异常处理 | PARTIAL | TESTED（核心错误路径） | 统一错误 envelope | 页面级失败恢复、断线和过期提示不全 | 错误可显示，但复杂恢复未完整 | P2 | 补异常矩阵 |
+| R. 多人联机 | PARTIAL | TESTED（API；无真实多人 E2E） | 多浏览器、MySQL、房间权限 | 无 WebSocket；无 Playwright 多用户测试 | 多人 API 逻辑存在，实时体验未验证 | P3 | Docker 环境 + 多上下文 E2E |
+| S. 完整游戏测试 | NOT IMPLEMENTED | NOT VERIFIED | Seed、启动链、多玩家 | 没有一局完整真实浏览器自动化 | 尚不能宣称完整可玩闭环已验证 | P0 | 建立 Playable E2E |
+
+### 3.1 Backend Module Matrix
+
+| 模块 | 状态 | 证据 / 缺口 |
+| --- | --- | --- |
+| Auth / Session / CSRF | IMPLEMENTED / TESTED | 注册、登录、登出、Cookie、CSRF、Origin |
+| User Profile | IMPLEMENTED / TESTED | `GET/PATCH /me`；前端资料页未实现 |
+| Script Catalog / Detail / Publish | IMPLEMENTED / TESTED | 列表、公开详情、草稿、版本、发布；前端详情页已接入公开投影和创建房间 |
+| Room Lifecycle | IMPLEMENTED / TESTED | 创建、加入、邀请创建/解析/撤销、退出、关闭、过期、房主迁移；真实 MySQL Integration NOT VERIFIED |
+| Room Host Management | IMPLEMENTED / TESTED | kick、transfer_host、close Service/HTTP |
+| Room Chat REST | IMPLEMENTED / TESTED | 独立 chat_seq、幂等、权限、限流 |
+| Game Start / Roles / Projection | IMPLEMENTED / TESTED | Go Runtime 与权限投影 |
+| Game Phases / Actions / Evidence | IMPLEMENTED / TESTED（候选协议） | entry/exit DSL、完整 reveal gate 未冻结 |
+| Voting / Settlement | IMPLEMENTED / TESTED（候选规则） | 复杂平票/阵营组合规则未冻结 |
+| Game Leave | IMPLEMENTED / TESTED | HTTP、重复请求、最后玩家结算、ResultReady |
+| Restart / Rematch | IMPLEMENTED / TESTED（Unit + Web） | 新 Room、同 Script Version、原参与者候选；DB Integration NOT VERIFIED |
+| Game History | IMPLEMENTED / TESTED（Unit + HTTP + Web） | G13/G14 历史列表与详情；MySQL Integration NOT VERIFIED |
+| Replay | PARTIAL | Result/Events 可读；完整 Replay API 未实现 |
+| WebSocket | BLOCKED | ADR-002/004/005/006 Proposed |
+
+### 3.2 Frontend Page Matrix
+
+| 页面 / 能力 | 状态 | 缺口 |
+| --- | --- | --- |
+| Login / Register | IMPLEMENTED / TESTED | 找回密码、邮箱验证未实现 |
+| Home / Lobby | IMPLEMENTED / TESTED | 最近历史、推荐、完整筛选未实现 |
+| Script List | IMPLEMENTED / TESTED | 完整筛选、评分和推荐未实现 |
+| Script Detail | IMPLEMENTED / TESTED | 公开元数据、公开角色/搜证预览、创建房间、Loading/Error/Retry；真实 API E2E 未验证 |
+| Create / Join Room | IMPLEMENTED / TESTED | 房主邀请链接、公开 `/invite/:token`、登录返回与密码房加入已接入；短房间码未实现 |
+| Waiting Room | IMPLEMENTED / TESTED | 房主管理与邀请生成/复制/撤销已接入；断线状态不完整 |
+| Host Management UI | IMPLEMENTED / TESTED | kick/transfer/close 确认流程 |
+| Game Page / Identity / Evidence | IMPLEMENTED / TESTED | 依赖真实 DB E2E |
+| Actions / Voting | IMPLEMENTED / TESTED | 当前最小案件流程 |
+| Result | IMPLEMENTED / TESTED | Rematch 已接入；真实 MySQL E2E 未验证 |
+| Profile | NOT IMPLEMENTED | 后端 API 已有 |
+| History | IMPLEMENTED / TESTED | `/me/history` 与 `/me/history/:gameId`；真实 API E2E 未验证 |
+| Replay | NOT IMPLEMENTED | 仅有结果与事件基础 |
+
+## 4. 本轮已落地的可玩链路代码
+
+### 4.1 Web
+
+- `/login`：邮箱注册、登录、记住设备、Session 恢复。
+- `/`：公开剧本、公开房间和房间 ID 加入入口；剧本标题和封面链接到详情。
+- `/scripts/:scriptId`：公开剧本详情、无私密正文预览和创建等待房入口。
+- `/rooms/:roomId`：加入、成员列表、准备、等待房聊天、房主开局、生成/复制/撤销邀请。
+- `/invite/:token`：公开邀请解析、登录返回、密码房加入和不可加入状态展示。
+- 等待房房主可踢人、转移房主、关闭房间，所有高风险动作有确认层。
+- `/games/:gameId`：角色私密信息、阶段、阅读完成、房主推进、搜证、线索、
+  投票、暂停/恢复、放弃本局、结算展示和“再开同剧本”Rematch。
+- 统一 HTTP Adapter 自动添加 `Idempotency-Key` 与可读 CSRF Cookie 对应的
+  `X-CSRF-Token`。
+
+### 4.2 Go API
+
+- 登录/注册成功同时设置 HttpOnly Session Cookie 和可读 CSRF Cookie。
+- 新增 `POST /api/v1/games/{game_id}/advance-phase`，复用已存在的
+  `AdvancePhase` 领域/服务逻辑。
+- 新增 `POST /api/v1/games/{game_id}/leave`；局内房主离开自动转移给最早有效成员。
+- 游戏正常结束或异常结束时，房间从 `in_game` 进入 `result_ready`。
+- 新增 `POST /api/v1/games/{game_id}/rematch`，创建绑定原 Script Version 的新 Room；
+  发起人成为 Host，原参与者作为候选名单。
+- 新增 `POST /api/v1/rooms/{room_id}/invitations`、
+  `POST /api/v1/rooms/{room_id}/invitations/revoke` 和匿名可用的
+  `POST /api/v1/invitations/resolve`；邀请 raw token 不落库，仅保存 token hash。
+- 开局事件仍通过 `room.game_started` 事件携带 `game_id`，等待房前端可据此进入游戏。
+
+### 4.3 Seed 与本地栈
+
+- `backend/internal/seed` 使用固定 `system_seed` ID，单事务写入规则模板、已发布
+  两角色剧本、四阶段、搜证点和线索。
+- `backend/cmd/db-seed` 是独立命令，不启动 API、WebSocket、Runtime 或 AI。
+- MySQL Advisory Lock 与固定 ID/slug 防止并发重复；已存在时只校验，不覆盖。
+- Compose 默认启动 MySQL、Redis、Migration、Seed、API 和 Web；AI 通过 `ai`
+  Profile 后置。
+- Go readiness 在运行期 Ping MySQL，依赖失败返回 `503 DEPENDENCY_UNAVAILABLE`。
+
+## 5. 当前最关键阻塞点
+
+1. 游戏历史基础查询与页面已实现；真实 MySQL/API/Browser E2E 尚未验证。
+2. Rematch 的真实 MySQL/API/Browser E2E 尚未验证。
+3. WebSocket Envelope 与等待房聊天协议仍受 Proposed ADR-002/ADR-006 约束。
+4. ADR-004/ADR-005 未批准，阶段/事件版本与暂停恢复只能标记为候选实现。
+5. Docker Runtime/Compose 首次启动已按当前策略 DEFERRED，不作为 Feature Complete
+   的前置；真实 MySQL Integration 仍 `NOT VERIFIED`。
+6. 本机 MySQL 开发凭据不可用，Go API 与 Seed 都只能验证到清晰的连接失败点。
+
+## 6. Playable MVP 开发路线
+
+| Phase | 目标 | 当前状态 | 退出条件 |
+| --- | --- | --- | --- |
+| 1. 启动链路 | Web/API/MySQL/Redis 可本地启动 | PARTIAL | Docker 一键启动、Migration、Health 全通过 |
+| 2. 用户与房间 | 注册到等待房完整可用 | PARTIAL | 两浏览器加入/聊天/准备/开局通过 |
+| 3. 核心游戏 | 角色、阶段、行动、投票、结算 | PARTIAL | 一局最小剧本全流程通过 |
+| 4. 实时交互 | WebSocket、重连、事件补偿 | BLOCKED | ADR-002/004/005/006 批准且 GATE-WS 通过 |
+| 5. 前端体验 | 完整玩家界面 | PARTIAL | 登录到结算全部真实 API 驱动 |
+| 6. 预置流程 | 非 AI 可玩剧本 | IMPLEMENTED / UNIT-TESTED；DB NOT VERIFIED | 可重复 Seed 与游戏启动验证 |
+| 7. 集成测试 | 多玩家完整闭环 | DONE（PLAY-008） | Playwright 双上下文 + 真实 MySQL/API/Web |
+| 8. 运行交付 | 一键启动与文档 | IMPLEMENTED / STATIC-VERIFIED；DOCKER NOT VERIFIED | Compose、Seed、Migration、README、验收 |
+
+## 7. 任务状态
+
+| Task ID | 目标 | 状态 | 验收 |
+| --- | --- | --- | --- |
+| `PLAY-001` | 前端登录、大厅、等待房、基础游戏工作区与 CSRF/Idempotency | IMPLEMENTED / TESTED | Web 测试、Lint、类型检查和 Build 通过 |
+| `PLAY-002` | 可重复 Demo Script Seed 与 `db-seed` 命令 | IMPLEMENTED / UNIT-TESTED；DB NOT VERIFIED | 空库迁移后可查询并创建可玩房间 |
+| `PLAY-003` | Docker 化 Web/API/Migration/Seed 一键启动 | IMPLEMENTED / STATIC-VERIFIED；DOCKER NOT VERIFIED | 新机器按 README 启动并健康检查 |
+| `PLAY-004` | Game Leave / Host Management | IMPLEMENTED / TESTED；DB Integration NOT VERIFIED | 真实 MySQL/API 验证 |
+| `PLAY-005` | Game Rematch / Restart | IMPLEMENTED / UNIT-TESTED / WEB-TESTED；DB INTEGRATION SKIPPED | 新 Room、身份不继承、幂等与历史保留 |
+| `PLAY-006` | Game History 后端/API/前端与测试 | IMPLEMENTED / TESTED（Unit + HTTP + Web） | G13/G14、统计口径、权限投影；MySQL Integration NOT VERIFIED |
+| `PLAY-009` | Script Detail / Room Creation | IMPLEMENTED / UNIT-TESTED / WEB-TESTED；DB Integration NOT VERIFIED | 公开详情投影和创建房间闭环 |
+| `PLAY-010` | Room Invitation & Join Flow | IMPLEMENTED / TESTED；Browser E2E 与 MySQL Integration 在 PLAY-011 中 PASS | 邀请创建/解析/撤销、登录返回、密码房加入和 Web 房主 UI |
+| `PLAY-011` | Room Invitation E2E Verification | DONE；Browser E2E 7/7 PASS、MySQL Integration PASS、并发集成 PASS、Docker/Compose NOT VERIFIED | Playwright 邀请全链路、安全边界和真实 MySQL 并发验证 |
+| `PLAY-008` | Two-Player Complete Game Lifecycle E2E | DONE；双浏览器 1/1 PASS、真实 MySQL/API/Web PASS | 注册→建房→加入→Ready→开局→搜证/投票→结算→历史→Rematch→第二局 |
+
+## 8. 当前结论
+
+项目已经不再只有 Foundation 页面。登录、房间和核心游戏服务已经通过 Web 客户端
+连到现有 Go API；Demo Seed、独立 `db-seed` 和完整 Compose 依赖链也已实现。
+
+邀请链接与加入闭环已在 `PLAY-010` 实现；`PLAY-011` 已通过真实浏览器
+Playwright E2E（7/7 PASS）和真实 MySQL 集成/并发测试完成端到端验证。
+PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、开局到结算、历史和 Rematch 的真实浏览器闭环；状态同步验证使用现有 REST 刷新/轮询。完整可玩 MVP 链路已可启动，Docker/Compose 验收按当前策略继续 DEFERRED。
+
+## 9. 本轮验证证据
+
+| 检查 | 结果 |
+| --- | --- |
+| `./scripts/mv.ps1 check` | PASS |
+| Contracts Registry / 生成漂移 | PASS，147 definitions |
+| SQLC 生成漂移 | PASS |
+| Web ESLint / TypeScript / Prettier | PASS |
+| Web Vitest | 65 passed（10 files；含 Script Detail、History、Rematch 和 Invitation） |
+| Go Vet / Test / Build | PASS；room/game 集成测试在真实 MySQL `127.0.0.1:3307` 执行通过（PLAY-011） |
+| Python Ruff / Mypy / Pytest / Build | PASS；63 passed，4 skipped（MySQL integration 条件跳过） |
+| Web Dev Server | `/login`、`/`、`/src/main.tsx` 均返回 HTTP 200 |
+| Chrome Headless DOM | `/login` 已渲染标题、登录/注册和主操作 |
+| Chrome Headless Screenshot | Desktop 1440×900、Mobile 390×844 均生成非空 PNG |
+| Python AI 实际启动 | PASS；`/health/live`、`/health/ready` 均 HTTP 200 |
+| Go API 实际启动（历史记录） | 已在 PLAY-011 中解决；当前 PASS |
+| Redis | NOT VERIFIED；当前应用启动在数据库连接前已失败 |
+| Seed Spec / Policy / ID | PASS（Unit） |
+| Seed MySQL Integration | PASS；真实 MySQL Seed 测试执行并清理通过（PLAY-011） |
+| Compose YAML / dependency graph | PASS（Static） |
+| Docker Build / Compose Up | NOT VERIFIED；当前无 Docker CLI |
+| PowerShell / Compose / Workflow Syntax | PASS（Parser、PyYAML、Actionlint） |
+| 运行期 readiness fail-closed | PASS（Go Unit） |
+| Docker preflight | BLOCKED；Docker CLI 缺失，宿主 3307/6379/8080/5173 可用 |
+| 宿主机 MySQL 3306 冲突规避 | STATIC-FIXED；Compose 默认映射宿主 3307 |
+| 完整多人游戏 | PASS（REST + 双用户 Ready/Start，Browser E2E） |
+| Playwright Browser E2E（PLAY-011） | PASS；7/7 场景（真实 Chromium，独立 Context） |
+| Go room/game MySQL Integration（PLAY-011） | PASS；MYSQL_TEST_DSN=127.0.0.1:3307/mysteryverse |
+| Go 邀请并发集成（PLAY-011） | PASS；4 并发 Join 单次邀请恰好 1 成功；同 key Create 无重复；Revoke 后 Join 全部拒绝 |
+| Go API 实际启动（PLAY-011） | PASS；:8080 + MySQL 3307 + demo seed |
+| Playwright 完整生命周期（PLAY-008） | PASS；1/1（双 Context，真实 MySQL/API/Web，约 1.1 分钟） |
+| Playwright 邀请边界重跑（PLAY-008） | PASS；设置 `MYSQL_TEST_DSN` 和 `MYSQL_CLI` 后 3/3 |
+
+---
+
+## 18. PLAY-012 双人独立搜证与 Realtime 路线
+
+### 18.1 已验证能力
+
+| 能力 | 状态 | 证据 |
+| --- | --- | --- |
+| Demo 双 SearchPoint | VERIFIED / TESTED | Demo Seed 包含 `船长室抽屉` 与 `码头记录柜`，各绑定一个私密线索 |
+| 双人独立搜证 | VERIFIED / TESTED | 双 Browser Context 中 A 与 B 分别搜查不同 point，双方 discovered clue 均为 1 |
+| Search 配额 | VERIFIED / TESTED | 两名玩家 Search 阶段配额均消耗为 0/1 |
+| Search 自动推进 | VERIFIED / TESTED | B 搜查后所有玩家配额耗尽，Go Runtime 自动进入 vote |
+| 非法行动保护 | VERIFIED / TESTED | Search 阶段非法 vote 被拒绝且 state_version 不变 |
+| 结算 / History / Rematch | VERIFIED / TESTED | 双浏览器完整 lifecycle E2E 继续通过 |
+| Realtime 协议 | PLAN ONLY | ADR-002/004/005/006 仍 Proposed；本轮仅记录路线，不实现 WS |
+
+### 18.2 实现边界
+
+- Demo Seed 是幂等应用数据，不是 schema migration；新增固定 ID 后会拒绝旧版
+  seed 计数，避免覆盖已有数据。既有旧库需清理 Demo 行后重播 Seed。
+- Go Runtime 仍是唯一游戏状态权威来源；前端没有新增第二状态管理。
+- Search phase 自动推进仍由 `allSearchQuotasExhausted` 判断，不使用前端推进。
+- 状态同步继续使用 REST Projection 和轮询；未新增 WebSocket、SSE 或 Realtime
+  协议实现。
+- Docker/Compose 与生产环境继续 `NOT VERIFIED`。

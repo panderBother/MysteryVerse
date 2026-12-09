@@ -42,8 +42,10 @@ INSERT INTO game_rooms (
     mode_config_schema_version,
     privacy_policy_version,
     status,
-    expires_at
+    expires_at,
+    rematch_of_game_id
 ) VALUES (
+    ?,
     ?,
     ?,
     ?,
@@ -80,6 +82,7 @@ type CreateGameRoomParams struct {
 	PrivacyPolicyVersion    string          `json:"privacy_policy_version"`
 	Status                  string          `json:"status"`
 	ExpiresAt               sql.NullTime    `json:"expires_at"`
+	RematchOfGameID         sql.NullString  `json:"rematch_of_game_id"`
 }
 
 func (q *Queries) CreateGameRoom(ctx context.Context, arg CreateGameRoomParams) (int64, error) {
@@ -100,6 +103,7 @@ func (q *Queries) CreateGameRoom(ctx context.Context, arg CreateGameRoomParams) 
 		arg.PrivacyPolicyVersion,
 		arg.Status,
 		arg.ExpiresAt,
+		arg.RematchOfGameID,
 	)
 	if err != nil {
 		return 0, err
@@ -166,7 +170,7 @@ func (q *Queries) CreateRoomMember(ctx context.Context, arg CreateRoomMemberPara
 }
 
 const getGameRoom = `-- name: GetGameRoom :one
-SELECT id, room_code_hash, host_user_id, script_version_id, game_type, rule_template_id, title, visibility, password_hash, capacity_min, capacity_max, mode_config_json, mode_config_schema_version, privacy_policy_version, status, current_event_seq, started_at, closed_at, expires_at, row_version, created_at, updated_at
+SELECT id, room_code_hash, host_user_id, script_version_id, game_type, rule_template_id, title, visibility, password_hash, capacity_min, capacity_max, mode_config_json, mode_config_schema_version, privacy_policy_version, status, current_event_seq, started_at, closed_at, expires_at, row_version, created_at, updated_at, rematch_of_game_id
 FROM game_rooms
 WHERE id = ?
 `
@@ -197,12 +201,13 @@ func (q *Queries) GetGameRoom(ctx context.Context, id string) (GameRoom, error) 
 		&i.RowVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RematchOfGameID,
 	)
 	return i, err
 }
 
 const getGameRoomByCode = `-- name: GetGameRoomByCode :one
-SELECT id, room_code_hash, host_user_id, script_version_id, game_type, rule_template_id, title, visibility, password_hash, capacity_min, capacity_max, mode_config_json, mode_config_schema_version, privacy_policy_version, status, current_event_seq, started_at, closed_at, expires_at, row_version, created_at, updated_at
+SELECT id, room_code_hash, host_user_id, script_version_id, game_type, rule_template_id, title, visibility, password_hash, capacity_min, capacity_max, mode_config_json, mode_config_schema_version, privacy_policy_version, status, current_event_seq, started_at, closed_at, expires_at, row_version, created_at, updated_at, rematch_of_game_id
 FROM game_rooms
 WHERE room_code_hash = ?
 `
@@ -233,8 +238,63 @@ func (q *Queries) GetGameRoomByCode(ctx context.Context, roomCodeHash []byte) (G
 		&i.RowVersion,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.RematchOfGameID,
 	)
 	return i, err
+}
+
+const listGameRoomsByRematchSource = `-- name: ListGameRoomsByRematchSource :many
+SELECT id, room_code_hash, host_user_id, script_version_id, game_type, rule_template_id, title, visibility, password_hash, capacity_min, capacity_max, mode_config_json, mode_config_schema_version, privacy_policy_version, status, current_event_seq, started_at, closed_at, expires_at, row_version, created_at, updated_at, rematch_of_game_id
+FROM game_rooms
+WHERE rematch_of_game_id = ?
+ORDER BY created_at DESC, id DESC
+`
+
+func (q *Queries) ListGameRoomsByRematchSource(ctx context.Context, rematchOfGameID sql.NullString) ([]GameRoom, error) {
+	rows, err := q.query(ctx, q.listGameRoomsByRematchSourceStmt, listGameRoomsByRematchSource, rematchOfGameID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []GameRoom{}
+	for rows.Next() {
+		var i GameRoom
+		if err := rows.Scan(
+			&i.ID,
+			&i.RoomCodeHash,
+			&i.HostUserID,
+			&i.ScriptVersionID,
+			&i.GameType,
+			&i.RuleTemplateID,
+			&i.Title,
+			&i.Visibility,
+			&i.PasswordHash,
+			&i.CapacityMin,
+			&i.CapacityMax,
+			&i.ModeConfigJson,
+			&i.ModeConfigSchemaVersion,
+			&i.PrivacyPolicyVersion,
+			&i.Status,
+			&i.CurrentEventSeq,
+			&i.StartedAt,
+			&i.ClosedAt,
+			&i.ExpiresAt,
+			&i.RowVersion,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.RematchOfGameID,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listRoomMembers = `-- name: ListRoomMembers :many

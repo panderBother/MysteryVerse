@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	gameruntime "github.com/mysteryverse/mysteryverse/backend/internal/game/runtime"
+	"github.com/mysteryverse/mysteryverse/backend/internal/history"
 	"github.com/mysteryverse/mysteryverse/backend/internal/identity"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/config"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/database"
@@ -16,6 +17,7 @@ import (
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/logging"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/ratelimit"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/secret"
+	"github.com/mysteryverse/mysteryverse/backend/internal/rematch"
 	"github.com/mysteryverse/mysteryverse/backend/internal/room"
 	"github.com/mysteryverse/mysteryverse/backend/internal/script"
 	"github.com/mysteryverse/mysteryverse/backend/internal/storage"
@@ -67,14 +69,19 @@ func main() {
 		cipher,
 	)
 	gameHandler := gameruntime.NewHandler(gameRuntime)
+	rematchService := rematch.New(repository, roomService)
+	rematchHandler := rematch.NewHandler(rematchService)
+	historyService := history.New(repository, cipher)
+	historyHandler := history.NewHandler(historyService)
 
-	root := httpserver.NewRootHandler(
-		logger,
-		health.New(cfg.ServiceName, version.ServiceVersion),
-	)
+	healthService := health.New(cfg.ServiceName, version.ServiceVersion).
+		WithReadinessCheck("mysql", db.Ping)
+	root := httpserver.NewRootHandler(logger, healthService)
 	identityHandler.RegisterRoutes(root)
 	roomHandler.RegisterRoutes(root, identityHandler)
 	gameHandler.RegisterRoutes(root, identityHandler)
+	rematchHandler.RegisterRoutes(root, identityHandler)
+	historyHandler.RegisterRoutes(root, identityHandler)
 	scriptHandler.RegisterRoutes(root, identityHandler)
 
 	server := httpserver.NewWithHandler(cfg.HTTPAddr, logger, cfg.ShutdownTimeout, root)

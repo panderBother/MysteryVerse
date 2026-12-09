@@ -45,6 +45,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.countActiveRoomSeatsStmt, err = db.PrepareContext(ctx, countActiveRoomSeats); err != nil {
 		return nil, fmt.Errorf("error preparing query CountActiveRoomSeats: %w", err)
 	}
+	if q.countGameHistoryByUserStmt, err = db.PrepareContext(ctx, countGameHistoryByUser); err != nil {
+		return nil, fmt.Errorf("error preparing query CountGameHistoryByUser: %w", err)
+	}
 	if q.countGameSearchClaimsForPlayerPhaseStmt, err = db.PrepareContext(ctx, countGameSearchClaimsForPlayerPhase); err != nil {
 		return nil, fmt.Errorf("error preparing query CountGameSearchClaimsForPlayerPhase: %w", err)
 	}
@@ -231,6 +234,12 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getIdempotencyRecordStmt, err = db.PrepareContext(ctx, getIdempotencyRecord); err != nil {
 		return nil, fmt.Errorf("error preparing query GetIdempotencyRecord: %w", err)
 	}
+	if q.getInvitationByIDStmt, err = db.PrepareContext(ctx, getInvitationByID); err != nil {
+		return nil, fmt.Errorf("error preparing query GetInvitationByID: %w", err)
+	}
+	if q.getInvitationForResolveStmt, err = db.PrepareContext(ctx, getInvitationForResolve); err != nil {
+		return nil, fmt.Errorf("error preparing query GetInvitationForResolve: %w", err)
+	}
 	if q.getInvitationForUpdateStmt, err = db.PrepareContext(ctx, getInvitationForUpdate); err != nil {
 		return nil, fmt.Errorf("error preparing query GetInvitationForUpdate: %w", err)
 	}
@@ -288,6 +297,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getScriptForUpdateStmt, err = db.PrepareContext(ctx, getScriptForUpdate); err != nil {
 		return nil, fmt.Errorf("error preparing query GetScriptForUpdate: %w", err)
 	}
+	if q.getScriptInfoByVersionIDStmt, err = db.PrepareContext(ctx, getScriptInfoByVersionID); err != nil {
+		return nil, fmt.Errorf("error preparing query GetScriptInfoByVersionID: %w", err)
+	}
 	if q.getScriptPublicationByChannelStmt, err = db.PrepareContext(ctx, getScriptPublicationByChannel); err != nil {
 		return nil, fmt.Errorf("error preparing query GetScriptPublicationByChannel: %w", err)
 	}
@@ -342,11 +354,17 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.listGameEventsAfterStmt, err = db.PrepareContext(ctx, listGameEventsAfter); err != nil {
 		return nil, fmt.Errorf("error preparing query ListGameEventsAfter: %w", err)
 	}
+	if q.listGameHistoryByUserStmt, err = db.PrepareContext(ctx, listGameHistoryByUser); err != nil {
+		return nil, fmt.Errorf("error preparing query ListGameHistoryByUser: %w", err)
+	}
 	if q.listGamePlayersStmt, err = db.PrepareContext(ctx, listGamePlayers); err != nil {
 		return nil, fmt.Errorf("error preparing query ListGamePlayers: %w", err)
 	}
 	if q.listGameRolesStmt, err = db.PrepareContext(ctx, listGameRoles); err != nil {
 		return nil, fmt.Errorf("error preparing query ListGameRoles: %w", err)
+	}
+	if q.listGameRoomsByRematchSourceStmt, err = db.PrepareContext(ctx, listGameRoomsByRematchSource); err != nil {
+		return nil, fmt.Errorf("error preparing query ListGameRoomsByRematchSource: %w", err)
 	}
 	if q.listGameVotesForRoundStmt, err = db.PrepareContext(ctx, listGameVotesForRound); err != nil {
 		return nil, fmt.Errorf("error preparing query ListGameVotesForRound: %w", err)
@@ -423,6 +441,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.revealGameRolesStmt, err = db.PrepareContext(ctx, revealGameRoles); err != nil {
 		return nil, fmt.Errorf("error preparing query RevealGameRoles: %w", err)
 	}
+	if q.revokeActiveRoomInvitationsStmt, err = db.PrepareContext(ctx, revokeActiveRoomInvitations); err != nil {
+		return nil, fmt.Errorf("error preparing query RevokeActiveRoomInvitations: %w", err)
+	}
 	if q.revokeAllUserSessionsStmt, err = db.PrepareContext(ctx, revokeAllUserSessions); err != nil {
 		return nil, fmt.Errorf("error preparing query RevokeAllUserSessions: %w", err)
 	}
@@ -440,6 +461,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.softDeleteScriptStmt, err = db.PrepareContext(ctx, softDeleteScript); err != nil {
 		return nil, fmt.Errorf("error preparing query SoftDeleteScript: %w", err)
+	}
+	if q.summarizeGameHistoryByUserStmt, err = db.PrepareContext(ctx, summarizeGameHistoryByUser); err != nil {
+		return nil, fmt.Errorf("error preparing query SummarizeGameHistoryByUser: %w", err)
 	}
 	if q.supersedeActiveScriptPublicationsStmt, err = db.PrepareContext(ctx, supersedeActiveScriptPublications); err != nil {
 		return nil, fmt.Errorf("error preparing query SupersedeActiveScriptPublications: %w", err)
@@ -557,6 +581,11 @@ func (q *Queries) Close() error {
 	if q.countActiveRoomSeatsStmt != nil {
 		if cerr := q.countActiveRoomSeatsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing countActiveRoomSeatsStmt: %w", cerr)
+		}
+	}
+	if q.countGameHistoryByUserStmt != nil {
+		if cerr := q.countGameHistoryByUserStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing countGameHistoryByUserStmt: %w", cerr)
 		}
 	}
 	if q.countGameSearchClaimsForPlayerPhaseStmt != nil {
@@ -869,6 +898,16 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getIdempotencyRecordStmt: %w", cerr)
 		}
 	}
+	if q.getInvitationByIDStmt != nil {
+		if cerr := q.getInvitationByIDStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getInvitationByIDStmt: %w", cerr)
+		}
+	}
+	if q.getInvitationForResolveStmt != nil {
+		if cerr := q.getInvitationForResolveStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getInvitationForResolveStmt: %w", cerr)
+		}
+	}
 	if q.getInvitationForUpdateStmt != nil {
 		if cerr := q.getInvitationForUpdateStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getInvitationForUpdateStmt: %w", cerr)
@@ -964,6 +1003,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getScriptForUpdateStmt: %w", cerr)
 		}
 	}
+	if q.getScriptInfoByVersionIDStmt != nil {
+		if cerr := q.getScriptInfoByVersionIDStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getScriptInfoByVersionIDStmt: %w", cerr)
+		}
+	}
 	if q.getScriptPublicationByChannelStmt != nil {
 		if cerr := q.getScriptPublicationByChannelStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getScriptPublicationByChannelStmt: %w", cerr)
@@ -1054,6 +1098,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing listGameEventsAfterStmt: %w", cerr)
 		}
 	}
+	if q.listGameHistoryByUserStmt != nil {
+		if cerr := q.listGameHistoryByUserStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listGameHistoryByUserStmt: %w", cerr)
+		}
+	}
 	if q.listGamePlayersStmt != nil {
 		if cerr := q.listGamePlayersStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing listGamePlayersStmt: %w", cerr)
@@ -1062,6 +1111,11 @@ func (q *Queries) Close() error {
 	if q.listGameRolesStmt != nil {
 		if cerr := q.listGameRolesStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing listGameRolesStmt: %w", cerr)
+		}
+	}
+	if q.listGameRoomsByRematchSourceStmt != nil {
+		if cerr := q.listGameRoomsByRematchSourceStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listGameRoomsByRematchSourceStmt: %w", cerr)
 		}
 	}
 	if q.listGameVotesForRoundStmt != nil {
@@ -1189,6 +1243,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing revealGameRolesStmt: %w", cerr)
 		}
 	}
+	if q.revokeActiveRoomInvitationsStmt != nil {
+		if cerr := q.revokeActiveRoomInvitationsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing revokeActiveRoomInvitationsStmt: %w", cerr)
+		}
+	}
 	if q.revokeAllUserSessionsStmt != nil {
 		if cerr := q.revokeAllUserSessionsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing revokeAllUserSessionsStmt: %w", cerr)
@@ -1217,6 +1276,11 @@ func (q *Queries) Close() error {
 	if q.softDeleteScriptStmt != nil {
 		if cerr := q.softDeleteScriptStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing softDeleteScriptStmt: %w", cerr)
+		}
+	}
+	if q.summarizeGameHistoryByUserStmt != nil {
+		if cerr := q.summarizeGameHistoryByUserStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing summarizeGameHistoryByUserStmt: %w", cerr)
 		}
 	}
 	if q.supersedeActiveScriptPublicationsStmt != nil {
@@ -1395,6 +1459,7 @@ type Queries struct {
 	countActiveMutesStmt                    *sql.Stmt
 	countActiveRoomMembersStmt              *sql.Stmt
 	countActiveRoomSeatsStmt                *sql.Stmt
+	countGameHistoryByUserStmt              *sql.Stmt
 	countGameSearchClaimsForPlayerPhaseStmt *sql.Stmt
 	countGameSearchClaimsForPointStmt       *sql.Stmt
 	countReadyRoomMembersStmt               *sql.Stmt
@@ -1457,6 +1522,8 @@ type Queries struct {
 	getGameStateStmt                        *sql.Stmt
 	getGameStateForUpdateStmt               *sql.Stmt
 	getIdempotencyRecordStmt                *sql.Stmt
+	getInvitationByIDStmt                   *sql.Stmt
+	getInvitationForResolveStmt             *sql.Stmt
 	getInvitationForUpdateStmt              *sql.Stmt
 	getLatestGameTimerForUpdateStmt         *sql.Stmt
 	getLatestRoomMemberByUserStmt           *sql.Stmt
@@ -1476,6 +1543,7 @@ type Queries struct {
 	getScriptClueStmt                       *sql.Stmt
 	getScriptEndingStmt                     *sql.Stmt
 	getScriptForUpdateStmt                  *sql.Stmt
+	getScriptInfoByVersionIDStmt            *sql.Stmt
 	getScriptPublicationByChannelStmt       *sql.Stmt
 	getScriptPublicationForUpdateStmt       *sql.Stmt
 	getScriptSearchPointStmt                *sql.Stmt
@@ -1494,8 +1562,10 @@ type Queries struct {
 	listExpiredRunningGameIDsStmt           *sql.Stmt
 	listExpiredWaitingRoomIDsStmt           *sql.Stmt
 	listGameEventsAfterStmt                 *sql.Stmt
+	listGameHistoryByUserStmt               *sql.Stmt
 	listGamePlayersStmt                     *sql.Stmt
 	listGameRolesStmt                       *sql.Stmt
+	listGameRoomsByRematchSourceStmt        *sql.Stmt
 	listGameVotesForRoundStmt               *sql.Stmt
 	listNPCMemoriesStmt                     *sql.Stmt
 	listPublicRoomsStmt                     *sql.Stmt
@@ -1521,12 +1591,14 @@ type Queries struct {
 	publishScriptVersionStmt                *sql.Stmt
 	reactivateScriptPublicationStmt         *sql.Stmt
 	revealGameRolesStmt                     *sql.Stmt
+	revokeActiveRoomInvitationsStmt         *sql.Stmt
 	revokeAllUserSessionsStmt               *sql.Stmt
 	revokeSessionStmt                       *sql.Stmt
 	setScriptActiveDraftVersionStmt         *sql.Stmt
 	setScriptPublishedVersionStmt           *sql.Stmt
 	setScriptUnlistedStmt                   *sql.Stmt
 	softDeleteScriptStmt                    *sql.Stmt
+	summarizeGameHistoryByUserStmt          *sql.Stmt
 	supersedeActiveScriptPublicationsStmt   *sql.Stmt
 	unpublishScriptPublicationStmt          *sql.Stmt
 	updateGamePlayerRuntimeStatusStmt       *sql.Stmt
@@ -1566,6 +1638,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		countActiveMutesStmt:                    q.countActiveMutesStmt,
 		countActiveRoomMembersStmt:              q.countActiveRoomMembersStmt,
 		countActiveRoomSeatsStmt:                q.countActiveRoomSeatsStmt,
+		countGameHistoryByUserStmt:              q.countGameHistoryByUserStmt,
 		countGameSearchClaimsForPlayerPhaseStmt: q.countGameSearchClaimsForPlayerPhaseStmt,
 		countGameSearchClaimsForPointStmt:       q.countGameSearchClaimsForPointStmt,
 		countReadyRoomMembersStmt:               q.countReadyRoomMembersStmt,
@@ -1628,6 +1701,8 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getGameStateStmt:                        q.getGameStateStmt,
 		getGameStateForUpdateStmt:               q.getGameStateForUpdateStmt,
 		getIdempotencyRecordStmt:                q.getIdempotencyRecordStmt,
+		getInvitationByIDStmt:                   q.getInvitationByIDStmt,
+		getInvitationForResolveStmt:             q.getInvitationForResolveStmt,
 		getInvitationForUpdateStmt:              q.getInvitationForUpdateStmt,
 		getLatestGameTimerForUpdateStmt:         q.getLatestGameTimerForUpdateStmt,
 		getLatestRoomMemberByUserStmt:           q.getLatestRoomMemberByUserStmt,
@@ -1647,6 +1722,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getScriptClueStmt:                       q.getScriptClueStmt,
 		getScriptEndingStmt:                     q.getScriptEndingStmt,
 		getScriptForUpdateStmt:                  q.getScriptForUpdateStmt,
+		getScriptInfoByVersionIDStmt:            q.getScriptInfoByVersionIDStmt,
 		getScriptPublicationByChannelStmt:       q.getScriptPublicationByChannelStmt,
 		getScriptPublicationForUpdateStmt:       q.getScriptPublicationForUpdateStmt,
 		getScriptSearchPointStmt:                q.getScriptSearchPointStmt,
@@ -1665,8 +1741,10 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		listExpiredRunningGameIDsStmt:           q.listExpiredRunningGameIDsStmt,
 		listExpiredWaitingRoomIDsStmt:           q.listExpiredWaitingRoomIDsStmt,
 		listGameEventsAfterStmt:                 q.listGameEventsAfterStmt,
+		listGameHistoryByUserStmt:               q.listGameHistoryByUserStmt,
 		listGamePlayersStmt:                     q.listGamePlayersStmt,
 		listGameRolesStmt:                       q.listGameRolesStmt,
+		listGameRoomsByRematchSourceStmt:        q.listGameRoomsByRematchSourceStmt,
 		listGameVotesForRoundStmt:               q.listGameVotesForRoundStmt,
 		listNPCMemoriesStmt:                     q.listNPCMemoriesStmt,
 		listPublicRoomsStmt:                     q.listPublicRoomsStmt,
@@ -1692,12 +1770,14 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		publishScriptVersionStmt:                q.publishScriptVersionStmt,
 		reactivateScriptPublicationStmt:         q.reactivateScriptPublicationStmt,
 		revealGameRolesStmt:                     q.revealGameRolesStmt,
+		revokeActiveRoomInvitationsStmt:         q.revokeActiveRoomInvitationsStmt,
 		revokeAllUserSessionsStmt:               q.revokeAllUserSessionsStmt,
 		revokeSessionStmt:                       q.revokeSessionStmt,
 		setScriptActiveDraftVersionStmt:         q.setScriptActiveDraftVersionStmt,
 		setScriptPublishedVersionStmt:           q.setScriptPublishedVersionStmt,
 		setScriptUnlistedStmt:                   q.setScriptUnlistedStmt,
 		softDeleteScriptStmt:                    q.softDeleteScriptStmt,
+		summarizeGameHistoryByUserStmt:          q.summarizeGameHistoryByUserStmt,
 		supersedeActiveScriptPublicationsStmt:   q.supersedeActiveScriptPublicationsStmt,
 		unpublishScriptPublicationStmt:          q.unpublishScriptPublicationStmt,
 		updateGamePlayerRuntimeStatusStmt:       q.updateGamePlayerRuntimeStatusStmt,

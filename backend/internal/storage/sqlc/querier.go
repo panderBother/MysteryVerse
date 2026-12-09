@@ -6,6 +6,7 @@ package sqlc
 
 import (
 	"context"
+	"database/sql"
 )
 
 type Querier interface {
@@ -16,6 +17,7 @@ type Querier interface {
 	CountActiveMutes(ctx context.Context, arg CountActiveMutesParams) (int64, error)
 	CountActiveRoomMembers(ctx context.Context, roomID string) (int64, error)
 	CountActiveRoomSeats(ctx context.Context, roomID string) (int64, error)
+	CountGameHistoryByUser(ctx context.Context, userID sql.NullString) (int64, error)
 	CountGameSearchClaimsForPlayerPhase(ctx context.Context, arg CountGameSearchClaimsForPlayerPhaseParams) (int64, error)
 	CountGameSearchClaimsForPoint(ctx context.Context, arg CountGameSearchClaimsForPointParams) (int64, error)
 	CountReadyRoomMembers(ctx context.Context, roomID string) (int64, error)
@@ -78,6 +80,8 @@ type Querier interface {
 	GetGameState(ctx context.Context, gameSessionID string) (GameState, error)
 	GetGameStateForUpdate(ctx context.Context, gameSessionID string) (GameState, error)
 	GetIdempotencyRecord(ctx context.Context, arg GetIdempotencyRecordParams) (IdempotencyRecord, error)
+	GetInvitationByID(ctx context.Context, id string) (InvitationToken, error)
+	GetInvitationForResolve(ctx context.Context, tokenHash []byte) (GetInvitationForResolveRow, error)
 	GetInvitationForUpdate(ctx context.Context, tokenHash []byte) (InvitationToken, error)
 	GetLatestGameTimerForUpdate(ctx context.Context, gameSessionID string) (GameTimer, error)
 	GetLatestRoomMemberByUser(ctx context.Context, arg GetLatestRoomMemberByUserParams) (RoomMember, error)
@@ -97,6 +101,7 @@ type Querier interface {
 	GetScriptClue(ctx context.Context, arg GetScriptClueParams) (ScriptClue, error)
 	GetScriptEnding(ctx context.Context, arg GetScriptEndingParams) (ScriptEnding, error)
 	GetScriptForUpdate(ctx context.Context, id string) (Script, error)
+	GetScriptInfoByVersionID(ctx context.Context, id string) (GetScriptInfoByVersionIDRow, error)
 	GetScriptPublicationByChannel(ctx context.Context, arg GetScriptPublicationByChannelParams) (ScriptPublication, error)
 	GetScriptPublicationForUpdate(ctx context.Context, id string) (ScriptPublication, error)
 	GetScriptSearchPoint(ctx context.Context, arg GetScriptSearchPointParams) (ScriptSearchPoint, error)
@@ -115,8 +120,10 @@ type Querier interface {
 	ListExpiredRunningGameIDs(ctx context.Context, arg ListExpiredRunningGameIDsParams) ([]string, error)
 	ListExpiredWaitingRoomIDs(ctx context.Context, arg ListExpiredWaitingRoomIDsParams) ([]string, error)
 	ListGameEventsAfter(ctx context.Context, arg ListGameEventsAfterParams) ([]GameEvent, error)
+	ListGameHistoryByUser(ctx context.Context, arg ListGameHistoryByUserParams) ([]ListGameHistoryByUserRow, error)
 	ListGamePlayers(ctx context.Context, gameSessionID string) ([]GamePlayer, error)
 	ListGameRoles(ctx context.Context, gameSessionID string) ([]GameRole, error)
+	ListGameRoomsByRematchSource(ctx context.Context, rematchOfGameID sql.NullString) ([]GameRoom, error)
 	ListGameVotesForRound(ctx context.Context, arg ListGameVotesForRoundParams) ([]GameVote, error)
 	ListNPCMemories(ctx context.Context, arg ListNPCMemoriesParams) ([]NpcMemory, error)
 	ListPublicRooms(ctx context.Context, arg ListPublicRoomsParams) ([]ListPublicRoomsRow, error)
@@ -142,12 +149,14 @@ type Querier interface {
 	PublishScriptVersion(ctx context.Context, arg PublishScriptVersionParams) (int64, error)
 	ReactivateScriptPublication(ctx context.Context, arg ReactivateScriptPublicationParams) (int64, error)
 	RevealGameRoles(ctx context.Context, arg RevealGameRolesParams) (int64, error)
+	RevokeActiveRoomInvitations(ctx context.Context, arg RevokeActiveRoomInvitationsParams) (int64, error)
 	RevokeAllUserSessions(ctx context.Context, arg RevokeAllUserSessionsParams) (int64, error)
 	RevokeSession(ctx context.Context, arg RevokeSessionParams) (int64, error)
 	SetScriptActiveDraftVersion(ctx context.Context, arg SetScriptActiveDraftVersionParams) (int64, error)
 	SetScriptPublishedVersion(ctx context.Context, arg SetScriptPublishedVersionParams) (int64, error)
 	SetScriptUnlisted(ctx context.Context, arg SetScriptUnlistedParams) (int64, error)
 	SoftDeleteScript(ctx context.Context, arg SoftDeleteScriptParams) (int64, error)
+	SummarizeGameHistoryByUser(ctx context.Context, userID sql.NullString) ([]SummarizeGameHistoryByUserRow, error)
 	SupersedeActiveScriptPublications(ctx context.Context, arg SupersedeActiveScriptPublicationsParams) (int64, error)
 	UnpublishScriptPublication(ctx context.Context, arg UnpublishScriptPublicationParams) (int64, error)
 	UpdateGamePlayerRuntimeStatus(ctx context.Context, arg UpdateGamePlayerRuntimeStatusParams) (int64, error)

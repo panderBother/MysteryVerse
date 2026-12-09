@@ -13,6 +13,7 @@ const (
 	ServiceRealtimeRuntime = "go-realtime-runtime"
 	ServiceWorker          = "go-worker"
 	ServiceMigrator        = "go-migrator"
+	ServiceSeeder          = "go-seeder"
 )
 
 type Config struct {
@@ -117,7 +118,7 @@ func Load(serviceName string) (Config, error) {
 		cfg.HTTPAddr = envOrDefault("GO_API_ADDR", ":8080")
 	case ServiceRealtimeRuntime:
 		cfg.HTTPAddr = envOrDefault("GO_REALTIME_RUNTIME_ADDR", ":8081")
-	case ServiceWorker, ServiceMigrator:
+	case ServiceWorker, ServiceMigrator, ServiceSeeder:
 		cfg.HTTPAddr = ""
 	default:
 		return Config{}, fmt.Errorf("unsupported service name %q", serviceName)

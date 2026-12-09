@@ -81,6 +81,17 @@
 | 供应商数据政策 | BLOCKED | DQ-22 |
 | Provider 故障降级模板 | NOT_IMPLEMENTED | 后续 AI DM 业务条件 |
 
+Task 16 的详细候选方案与原子审批项见
+`docs/architecture/DQ-22-APPROVAL-CHECKLIST.md`；当前 Provider 状态没有因评审
+文档生成而改变。
+
+Task 17 Phase 1 审批包见 `docs/architecture/DQ-22-PHASE-1-APPROVAL.md`。
+
+Task 18 将实际存在的 19 个 DQ-22 原子项整理为 Owner Approval Review，全部仍为
+`PENDING`。见 `docs/architecture/decisions/DQ-22-APPROVAL-REVIEW.md`；获批后的
+分阶段实施约束见 `docs/architecture/decisions/DQ-22-IMPLEMENTATION-ROADMAP.md`。
+文档准备不改变 GATE-AI 或 Provider 能力状态。
+
 ## 测试
 
 | 检查项 | 状态 | 证据 |

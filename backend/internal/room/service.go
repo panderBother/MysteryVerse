@@ -49,6 +49,29 @@ func (s *Service) Create(
 	input CreateInput,
 	idempotencyKey string,
 ) (CreateResult, error) {
+	return s.create(ctx, actorUserID, input, idempotencyKey, nil)
+}
+
+func (s *Service) CreateRematch(
+	ctx context.Context,
+	actorUserID string,
+	input CreateInput,
+	idempotencyKey string,
+	sourceGameID string,
+) (CreateResult, error) {
+	if err := id.Validate(sourceGameID); err != nil {
+		return CreateResult{}, validationError("source_game_id must be a ULID")
+	}
+	return s.create(ctx, actorUserID, input, idempotencyKey, &sourceGameID)
+}
+
+func (s *Service) create(
+	ctx context.Context,
+	actorUserID string,
+	input CreateInput,
+	idempotencyKey string,
+	rematchSourceGameID *string,
+) (CreateResult, error) {
 	if idempotencyKey == "" {
 		return CreateResult{}, validationError("Idempotency-Key is required")
 	}
@@ -126,6 +149,7 @@ func (s *Service) Create(
 			PrivacyPolicyVersion:    "2026-11",
 			Status:                  "waiting",
 			ExpiresAt:               sql.NullTime{Time: expiresAt, Valid: true},
+			RematchOfGameID:         nullableStringParam(rematchSourceGameID),
 		}
 		if err := tx.CreateGameRoom(ctx, roomParams); err != nil {
 			return mapRoomStorageError(err)
@@ -162,7 +186,7 @@ func (s *Service) Create(
 
 		var invitationToken string
 		if normalized.Visibility == "private" || normalized.Visibility == "invite_only" {
-			invitationToken, err = s.createInvitation(
+			invitationToken, _, err = s.createInvitation(
 				ctx,
 				tx,
 				roomID,

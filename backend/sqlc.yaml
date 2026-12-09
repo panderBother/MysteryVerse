@@ -10,6 +10,7 @@ sql:
       - migrations/00006_user_room_flows.sql
       - migrations/00007_game_engine.sql
       - migrations/00008_script_content_management.sql
+      - migrations/00010_game_rematch.sql
     queries: internal/storage/queries
     gen:
       go:

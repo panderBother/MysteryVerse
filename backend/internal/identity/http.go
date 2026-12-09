@@ -14,6 +14,7 @@ import (
 )
 
 const csrfHeader = "X-CSRF-Token"
+const csrfCookieSuffix = "_csrf"
 
 type contextKey string
 
@@ -197,6 +198,32 @@ func (h *Handler) CSRFMiddleware() func(http.Handler) http.Handler {
 	return h.csrfMiddleware
 }
 
+func (h *Handler) OriginMiddleware() func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if err := h.service.validateOrigin(r.Header.Get("Origin")); err != nil {
+				httpjson.WriteError(w, r, err)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+func (h *Handler) OptionalSessionMiddleware() func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if cookie, err := r.Cookie(h.service.cfg.CookieName); err == nil && strings.TrimSpace(cookie.Value) != "" {
+				session, authErr := h.service.Authenticate(r.Context(), cookie.Value)
+				if authErr == nil {
+					r = r.WithContext(context.WithValue(r.Context(), sessionContextKey, session))
+				}
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 func (h *Handler) sessionMiddleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		cookie, err := r.Cookie(h.service.cfg.CookieName)
@@ -268,6 +295,16 @@ func (h *Handler) setSessionCookie(w http.ResponseWriter, session SessionCredent
 		Expires:  session.ExpiresAt,
 		MaxAge:   max(int(time.Until(session.ExpiresAt).Seconds()), 1),
 	})
+	http.SetCookie(w, &http.Cookie{
+		Name:     h.service.cfg.CookieName + csrfCookieSuffix,
+		Value:    session.CSRFToken,
+		Path:     "/",
+		HttpOnly: false,
+		Secure:   h.service.cfg.SecureCookie,
+		SameSite: http.SameSiteLaxMode,
+		Expires:  session.ExpiresAt,
+		MaxAge:   max(int(time.Until(session.ExpiresAt).Seconds()), 1),
+	})
 }
 
 func (h *Handler) clearSessionCookie(w http.ResponseWriter) {
@@ -276,6 +313,16 @@ func (h *Handler) clearSessionCookie(w http.ResponseWriter) {
 		Value:    "",
 		Path:     "/",
 		HttpOnly: true,
+		Secure:   h.service.cfg.SecureCookie,
+		SameSite: http.SameSiteLaxMode,
+		Expires:  time.Unix(1, 0).UTC(),
+		MaxAge:   -1,
+	})
+	http.SetCookie(w, &http.Cookie{
+		Name:     h.service.cfg.CookieName + csrfCookieSuffix,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: false,
 		Secure:   h.service.cfg.SecureCookie,
 		SameSite: http.SameSiteLaxMode,
 		Expires:  time.Unix(1, 0).UTC(),
@@ -290,6 +337,13 @@ func sessionFromContext(ctx context.Context) (AuthenticatedSession, bool) {
 
 func SessionFromContext(ctx context.Context) (AuthenticatedSession, bool) {
 	return sessionFromContext(ctx)
+}
+
+// WithSessionForContext returns a context carrying an authenticated session.
+// It is intended for transport-layer unit tests that exercise handlers
+// behind SessionMiddleware without a real database session lookup.
+func WithSessionForContext(ctx context.Context, session AuthenticatedSession) context.Context {
+	return context.WithValue(ctx, sessionContextKey, session)
 }
 
 func requestMetadata(r *http.Request) RequestMetadata {

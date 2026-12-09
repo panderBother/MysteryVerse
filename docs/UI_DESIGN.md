@@ -79,6 +79,36 @@ MysteryVerse 不是一个套着悬疑皮肤的 Web App，而是一个「正在�
 - 用持续粒子、循环扫光或视差效果覆盖阅读和决策区域。
 - 用负字距或视口宽度驱动的字号缩放。
 
+### 0.4A Playable MVP Current Routes
+
+当前可玩 MVP 已实现以下页面骨架，均使用既有 Archive/Paper Token，不冻结未来的
+WebSocket、DM 或 Reveal Gate 设计：
+
+| Route | 当前问题 | 实现状态 |
+| --- | --- | --- |
+| `/login` | 玩家如何注册或登录并恢复 Session？ | IMPLEMENTED / TESTED |
+| `/` | 当前有哪些已发布剧本和公开等待房？ | IMPLEMENTED / TESTED |
+| `/rooms/:roomId` | 成员是否到齐、已准备，如何聊天并开局？ | IMPLEMENTED / TESTED |
+| `/invite/:token` | 邀请是否有效，登录/密码确认后能否进入目标等待房？ | IMPLEMENTED / TESTED |
+| `/games/:gameId` | 当前阶段是什么，我的身份和合法行动是什么？ | IMPLEMENTED / TESTED |
+| `/me/history` | 我过去打过哪些对局，战绩如何？ | IMPLEMENTED / TESTED |
+| `/me/history/:gameId` | 某一历史对局的授权结算结果是什么？ | IMPLEMENTED / TESTED |
+
+当前同步策略为 TanStack Query 轮询 REST Projection、Messages 和 Events。真实
+WebSocket、断线补偿和实时动效仍需相关 Proposed ADR 批准；不得把轮询实现的页面
+描述为 GATE-WS 已通过。
+
+当前已实现的确认型交互：
+
+- 等待房房主踢人、转移房主、关闭房间均使用二次确认。
+- 游戏运行/暂停中“放弃本局”使用二次确认，并明确其他玩家继续、已发生行动不回滚。
+- 房主放弃局内席位后，服务端将房主权限转移给最早加入的有效玩家。
+- 结算和异常结束页提供“再开同剧本”，创建新 Waiting Room 后直接进入；
+  旧局结果、身份和行动不回滚，也不复制到新局。
+- 等待房房主可生成邀请、复制完整链接并撤销当前邀请；非房主不可见这些操作。
+- `/invite/:token` 公开解析房间摘要；未登录展示登录 CTA，登录后返回原邀请页；
+  密码房在加入前提供密码输入，错误、过期、满员和关闭状态使用明确反馈。
+
 ### 0.5 设计系统分层
 
 1. Primitive Tokens：原始颜色、字号、间距、圆角、时长。
@@ -1563,6 +1593,7 @@ type GenerationWorkflowPanelProps = {
 | `/workshop/:draftId/edit` | 剧本编辑器 | 5.7 |
 | `/rooms/create` | 创建房间 | 5.8 |
 | `/rooms/:roomId/waiting` | 房间等待 | 5.9 |
+| `/invite/:token` | 邀请加入 | 5.9A |
 | `/play/murder/:roomId` | 剧本杀 | 5.10 |
 | `/play/werewolf/:roomId` | 狼人杀 | 5.11 |
 | `/play/rpg/:roomId` | RPG | 5.12 |
@@ -1761,6 +1792,7 @@ type GenerationWorkflowPanelProps = {
 - `PUT /api/v1/scripts/{script_id}/favorite`
 - `POST /api/v1/share-links`
 - 创建房间携带 `scriptVersionId`，进入 `/rooms/create`。
+- PLAY-009 当前实现：大厅 `/` 标题和有封面时的封面链接进入本页；公开信息来自 S03；创建房间直接使用 `version.version_id` 调用 `POST /rooms`，成功进入 `/rooms/:roomId`；封面缺失显示 `CASE FILE`，简介缺失显示“暂无简介。”；请求期间按钮禁用并显示“正在创建…”。
 
 ### 5.5 AI 剧本工坊 `/workshop`
 
@@ -3900,4 +3932,3 @@ apps/web/src/
 - [ ] 图片资源有清单、Prompt、尺寸、fallback 与性能层级。
 - [ ] 页面验收标准可自动化或人工复现。
 - [ ] 未把设计文档误表述为已实现页面或已验证截图。
-

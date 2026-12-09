@@ -15,8 +15,10 @@ INSERT INTO game_rooms (
     mode_config_schema_version,
     privacy_policy_version,
     status,
-    expires_at
+    expires_at,
+    rematch_of_game_id
 ) VALUES (
+    ?,
     ?,
     ?,
     ?,
@@ -34,6 +36,12 @@ INSERT INTO game_rooms (
     ?,
     ?
 );
+
+-- name: ListGameRoomsByRematchSource :many
+SELECT *
+FROM game_rooms
+WHERE rematch_of_game_id = ?
+ORDER BY created_at DESC, id DESC;
 
 -- name: GetGameRoom :one
 SELECT *

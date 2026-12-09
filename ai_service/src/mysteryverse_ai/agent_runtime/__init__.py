@@ -1,5 +1,5 @@
 from mysteryverse_ai.agent_runtime.factory import build_agent_runtime
-from mysteryverse_ai.agent_runtime.outputs import DemoAgentOutput, ModelAction, OutputSchemaRegistry
+from mysteryverse_ai.agent_runtime.outputs import ModelAction, OutputSchemaRegistry
 from mysteryverse_ai.agent_runtime.run_store import (
     AgentRunRecord,
     AgentRunStore,
@@ -7,6 +7,7 @@ from mysteryverse_ai.agent_runtime.run_store import (
     InMemoryAgentRunStore,
 )
 from mysteryverse_ai.agent_runtime.runtime import AgentRuntime
+from mysteryverse_ai.schemas.generated.models import DemoAgentOutput
 
 __all__ = [
     "AgentRunRecord",

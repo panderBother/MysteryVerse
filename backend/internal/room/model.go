@@ -158,9 +158,10 @@ type MessagePage struct {
 }
 
 type InvitationInput struct {
-	MaxUses          uint32   `json:"max_uses"`
-	ExpiresInSeconds int      `json:"expires_in_seconds"`
-	InviteeUserIDs   []string `json:"invitee_user_ids"`
+	MaxUses          uint32        `json:"max_uses"`
+	ExpiresInSeconds int           `json:"expires_in_seconds"`
+	InviteeUserIDs   []string      `json:"invitee_user_ids"`
+	TTL              time.Duration `json:"-"`
 }
 
 type InvitationResult struct {
@@ -175,12 +176,17 @@ type ResolveInvitationInput struct {
 }
 
 type ResolveInvitationResult struct {
-	RoomID           string   `json:"room_id"`
-	GameType         string   `json:"game_type"`
-	ScriptTitle      string   `json:"script_title"`
-	Capacity         Capacity `json:"capacity"`
-	RequiresPassword bool     `json:"requires_password"`
-	Joinable         bool     `json:"joinable"`
+	RoomID           string    `json:"room_id"`
+	RoomTitle        string    `json:"room_title"`
+	GameType         string    `json:"game_type"`
+	ScriptTitle      string    `json:"script_title"`
+	RoomStatus       string    `json:"room_status"`
+	PlayerCount      int64     `json:"player_count"`
+	Capacity         Capacity  `json:"capacity"`
+	RequiresLogin    bool      `json:"requires_login"`
+	RequiresPassword bool      `json:"requires_password"`
+	Joinable         bool      `json:"joinable"`
+	ExpiresAt        time.Time `json:"expires_at"`
 }
 
 type PublicRoomCard struct {

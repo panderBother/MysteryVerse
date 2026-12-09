@@ -40,7 +40,7 @@
     "memory_freeze": "blocked_by_ADR-001",
     "websocket_freeze": "blocked_by_ADR-002"
   },
-  "definitions_count": 142,
+  "definitions_count": 147,
   "schemas": [
     {
       "schema_id": "mv.runtime.a-i-error",
@@ -1458,6 +1458,131 @@
       "deprecated_at": null,
       "sunset_at": null,
       "definition_sha256": "2f22cb9101ee3fd886762bd3b67af58f4d16cd6e2297786d7bda857928328091",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "experimental",
+          "compatibility": "none",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.experimental.invitation-create-request",
+      "name": "InvitationCreateRequest",
+      "definition": "#/$defs/InvitationCreateRequest",
+      "version": "1.0.0",
+      "schema_type": "experimental",
+      "status": "experimental",
+      "decision_status": "pending",
+      "compatibility": "none",
+      "active": false,
+      "active_version": null,
+      "owner": "contracts",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "3d4ac96f6c0050794034bb7b9e277b50ecb6ee57cbedc0efca828043a852c009",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "experimental",
+          "compatibility": "none",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.experimental.invitation-create-response",
+      "name": "InvitationCreateResponse",
+      "definition": "#/$defs/InvitationCreateResponse",
+      "version": "1.0.0",
+      "schema_type": "experimental",
+      "status": "experimental",
+      "decision_status": "pending",
+      "compatibility": "none",
+      "active": false,
+      "active_version": null,
+      "owner": "contracts",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "9a6c5c29c60e36fc176310201a541eb79133391df02726bb828db6e264857b59",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "experimental",
+          "compatibility": "none",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.experimental.invitation-resolve-request",
+      "name": "InvitationResolveRequest",
+      "definition": "#/$defs/InvitationResolveRequest",
+      "version": "1.0.0",
+      "schema_type": "experimental",
+      "status": "experimental",
+      "decision_status": "pending",
+      "compatibility": "none",
+      "active": false,
+      "active_version": null,
+      "owner": "contracts",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "5aaba83cb3534279033fd5106b69099838258f517cd02acd655f650a008a7ad3",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "experimental",
+          "compatibility": "none",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.experimental.invitation-resolve-response",
+      "name": "InvitationResolveResponse",
+      "definition": "#/$defs/InvitationResolveResponse",
+      "version": "1.0.0",
+      "schema_type": "experimental",
+      "status": "experimental",
+      "decision_status": "pending",
+      "compatibility": "none",
+      "active": false,
+      "active_version": null,
+      "owner": "contracts",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "caf61690fc4cc40e1ae55b26df42ef17322f125765df1393b2a29f143fb23da3",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "experimental",
+          "compatibility": "none",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.experimental.invitation-revoke-response",
+      "name": "InvitationRevokeResponse",
+      "definition": "#/$defs/InvitationRevokeResponse",
+      "version": "1.0.0",
+      "schema_type": "experimental",
+      "status": "experimental",
+      "decision_status": "pending",
+      "compatibility": "none",
+      "active": false,
+      "active_version": null,
+      "owner": "contracts",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "e2b5d764bcee06fccab972bbd23ce7b09434612aab49c47f09071d2aa6ecdd4a",
       "version_history": [
         {
           "version": "1.0.0",

@@ -17,6 +17,7 @@ import (
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/id"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/ratelimit"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/secret"
+	"github.com/mysteryverse/mysteryverse/backend/internal/rematch"
 	"github.com/mysteryverse/mysteryverse/backend/internal/room"
 )
 
@@ -37,12 +38,14 @@ func TestHTTPGameStartAndProjection(t *testing.T) {
 	}
 	gameService := gameruntime.NewService(repo, room.NewStartCoordinator(), cipher)
 	gameHandler := gameruntime.NewHandler(gameService)
+	rematchHandler := rematch.NewHandler(rematch.New(repo, roomService))
 
 	router := chi.NewRouter()
 	router.Use(middleware.RequestID)
 	identityHandler.RegisterRoutes(router)
 	roomHandler.RegisterRoutes(router, identityHandler)
 	gameHandler.RegisterRoutes(router, identityHandler)
+	rematchHandler.RegisterRoutes(router, identityHandler)
 
 	host := registerGameHTTPUser(t, router, "GameHTTPHost", "game-http-host")
 	player := registerGameHTTPUser(t, router, "GameHTTPPlayer", "game-http-player")
@@ -142,6 +145,101 @@ func TestHTTPGameStartAndProjection(t *testing.T) {
 		projectionBody.Data.Viewer.PlayerID == "" {
 		t.Fatalf("projection = %#v", projectionBody.Data)
 	}
+
+	readingHost := performGameHTTP(t, router, http.MethodPost,
+		"/api/v1/games/"+startBody.Data.GameID+"/murder/reading-complete",
+		map[string]uint64{"expected_version": projectionBody.Data.StateVersion},
+		host.cookie, host.csrf, true)
+	if readingHost.Code != http.StatusOK {
+		t.Fatalf("reading host status = %d, body = %s", readingHost.Code, readingHost.Body.String())
+	}
+	var readingHostBody struct {
+		Data gameruntime.ActionResult `json:"data"`
+	}
+	decodeGameHTTP(t, readingHost, &readingHostBody)
+
+	readingPlayer := performGameHTTP(t, router, http.MethodPost,
+		"/api/v1/games/"+startBody.Data.GameID+"/murder/reading-complete",
+		map[string]uint64{"expected_version": readingHostBody.Data.StateVersion},
+		player.cookie, player.csrf, true)
+	if readingPlayer.Code != http.StatusOK {
+		t.Fatalf("reading player status = %d, body = %s", readingPlayer.Code, readingPlayer.Body.String())
+	}
+	var readingPlayerBody struct {
+		Data gameruntime.ActionResult `json:"data"`
+	}
+	decodeGameHTTP(t, readingPlayer, &readingPlayerBody)
+
+	advanced := performGameHTTP(t, router, http.MethodPost,
+		"/api/v1/games/"+startBody.Data.GameID+"/advance-phase",
+		map[string]uint64{"expected_version": readingPlayerBody.Data.StateVersion},
+		host.cookie, host.csrf, true)
+	if advanced.Code != http.StatusOK {
+		t.Fatalf("advance phase status = %d, body = %s", advanced.Code, advanced.Body.String())
+	}
+	var advancedBody struct {
+		Data gameruntime.ActionResult `json:"data"`
+	}
+	decodeGameHTTP(t, advanced, &advancedBody)
+	if advancedBody.Data.ResultCode != "phase_advanced" {
+		t.Fatalf("advance phase result = %#v", advancedBody.Data)
+	}
+
+	leave := performGameHTTP(t, router, http.MethodPost,
+		"/api/v1/games/"+startBody.Data.GameID+"/leave",
+		nil, host.cookie, host.csrf, true)
+	if leave.Code != http.StatusOK {
+		t.Fatalf("leave game status = %d, body = %s", leave.Code, leave.Body.String())
+	}
+	var leaveBody struct {
+		Data gameruntime.LeaveGameResult `json:"data"`
+	}
+	decodeGameHTTP(t, leave, &leaveBody)
+	if leaveBody.Data.NewHostUserID == nil || *leaveBody.Data.NewHostUserID != player.userID {
+		t.Fatalf("leave game result = %#v", leaveBody.Data)
+	}
+
+	leavePlayer := performGameHTTP(t, router, http.MethodPost,
+		"/api/v1/games/"+startBody.Data.GameID+"/leave",
+		nil, player.cookie, player.csrf, true)
+	if leavePlayer.Code != http.StatusOK {
+		t.Fatalf("leave player status = %d, body = %s", leavePlayer.Code, leavePlayer.Body.String())
+	}
+	var leavePlayerBody struct {
+		Data gameruntime.LeaveGameResult `json:"data"`
+	}
+	decodeGameHTTP(t, leavePlayer, &leavePlayerBody)
+	if leavePlayerBody.Data.Status != "aborted" ||
+		leavePlayerBody.Data.RoomStatus != "result_ready" {
+		t.Fatalf("leave player result = %#v", leavePlayerBody.Data)
+	}
+
+	rematch := performGameHTTP(t, router, http.MethodPost,
+		"/api/v1/games/"+startBody.Data.GameID+"/rematch",
+		nil, player.cookie, player.csrf, true)
+	if rematch.Code != http.StatusCreated {
+		t.Fatalf("rematch status = %d, body = %s", rematch.Code, rematch.Body.String())
+	}
+	var rematchBody struct {
+		Data struct {
+			Room struct {
+				ID string `json:"id"`
+			} `json:"room"`
+			Host struct {
+				UserID string `json:"user_id"`
+			} `json:"host"`
+			ParticipantCandidates []any `json:"participant_candidates"`
+		} `json:"data"`
+	}
+	decodeGameHTTP(t, rematch, &rematchBody)
+	if rematchBody.Data.Room.ID == "" ||
+		rematchBody.Data.Host.UserID != player.userID ||
+		len(rematchBody.Data.ParticipantCandidates) != 2 {
+		t.Fatalf("rematch response = %#v", rematchBody.Data)
+	}
+	t.Cleanup(func() {
+		cleanupGameRooms(t, db, []string{rematchBody.Data.Room.ID})
+	})
 }
 
 type gameHTTPUser struct {

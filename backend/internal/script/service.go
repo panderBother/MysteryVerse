@@ -240,11 +240,10 @@ func (s *Service) PublicDetail(ctx context.Context, scriptID string) (PublicScri
 	if err != nil {
 		return PublicScriptDetail{}, err
 	}
-	content := publicContent(loaded.Content)
 	return PublicScriptDetail{
-		Script:  content.Script,
-		Version: content.Version,
-		Content: content,
+		Script:  publicScript(loaded.Content.Script),
+		Version: publicVersionSummary(loaded.Content.Version),
+		Content: publicContent(loaded.Content),
 	}, nil
 }
 
@@ -1330,31 +1329,72 @@ func applyScriptPatch(row sqlc.Script, patch UpdateScriptPatch) sqlc.Script {
 	return row
 }
 
-func publicContent(content Content) Content {
-	result := content
-	result.Characters = make([]Character, 0, len(content.Characters))
+func publicScript(script Script) PublicScript {
+	return PublicScript{
+		ID:                script.ID,
+		PublicSlug:        script.PublicSlug,
+		Title:             script.Title,
+		Summary:           script.Summary,
+		GameType:          script.GameType,
+		SourceKind:        script.SourceKind,
+		RightsType:        script.RightsType,
+		Status:            script.Status,
+		CoverAssetURI:     script.CoverAssetURI,
+		Language:          script.Language,
+		ContentRating:     script.ContentRating,
+		MinPlayers:        script.MinPlayers,
+		MaxPlayers:        script.MaxPlayers,
+		DurationMinutes:   script.DurationMinutes,
+		Difficulty:        script.Difficulty,
+		AIAssistedRatioBP: script.AIAssistedRatioBP,
+		CreatedAt:         script.CreatedAt,
+		UpdatedAt:         script.UpdatedAt,
+	}
+}
+
+func publicVersionSummary(version Version) VersionSummary {
+	return VersionSummary{
+		VersionID:          version.ID,
+		ScriptID:           version.ScriptID,
+		VersionNo:          version.VersionNo,
+		VersionKind:        version.VersionKind,
+		Status:             version.Status,
+		SchemaVersion:      version.SchemaVersion,
+		ValidationStatus:   version.ValidationStatus,
+		BlockingIssueCount: version.BlockingIssueCount,
+		CreatedAt:          version.CreatedAt,
+		FrozenAt:           version.FrozenAt,
+		PublishedAt:        version.PublishedAt,
+		RowVersion:         version.RowVersion,
+	}
+}
+
+func publicContent(content Content) PublicContent {
+	result := PublicContent{
+		Characters:   make([]PublicCharacter, 0, len(content.Characters)),
+		SearchPoints: make([]PublicSearchPoint, 0, len(content.SearchPoints)),
+	}
 	for _, character := range content.Characters {
-		character.PrivateProfileRef = nil
-		character.PrivatePayloadID = nil
-		result.Characters = append(result.Characters, character)
-	}
-	result.Clues = make([]Clue, 0, len(content.Clues))
-	for _, clue := range content.Clues {
-		clue.PrivateTextRef = nil
-		clue.PrivatePayloadID = nil
-		result.Clues = append(result.Clues, clue)
-	}
-	result.Endings = make([]Ending, 0, len(content.Endings))
-	for _, ending := range content.Endings {
-		if ending.IsHidden || ending.Visibility != "public" {
-			continue
+		if oneOf(character.Visibility, "public", "room", "role", "role_group", "player") {
+			result.Characters = append(result.Characters, PublicCharacter{
+				ID:            character.ID,
+				CharacterKey:  character.CharacterKey,
+				DisplayName:   character.DisplayName,
+				RoleClass:     character.RoleClass,
+				PublicProfile: character.PublicProfile,
+				PublicGoals:   append([]string(nil), character.PublicGoals...),
+				SortOrder:     character.SortOrder,
+			})
 		}
-		result.Endings = append(result.Endings, ending)
 	}
-	result.Assets = make([]Asset, 0, len(content.Assets))
-	for _, asset := range content.Assets {
-		if asset.Visibility == "public" {
-			result.Assets = append(result.Assets, asset)
+	for _, searchPoint := range content.SearchPoints {
+		if oneOf(searchPoint.Visibility, "public", "room") {
+			result.SearchPoints = append(result.SearchPoints, PublicSearchPoint{
+				ID:                searchPoint.ID,
+				Title:             searchPoint.Title,
+				PublicDescription: searchPoint.PublicDescription,
+				MaxSearches:       searchPoint.MaxSearches,
+			})
 		}
 	}
 	return result

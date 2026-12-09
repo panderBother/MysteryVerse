@@ -1,5 +1,20 @@
 name: mysteryverse
 
+x-go-db-env: &go-db-env
+  MYSQL_HOST: mysql
+  MYSQL_PORT: 3306
+  MYSQL_DATABASE: ${MYSQL_DATABASE:-mysteryverse}
+  MYSQL_USER: ${MYSQL_USER:-mysteryverse}
+  MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me-db-password}
+  MYSQL_TLS_MODE: "false"
+  MYSQL_MAX_OPEN_CONNS: ${MYSQL_MAX_OPEN_CONNS:-20}
+  MYSQL_MAX_IDLE_CONNS: ${MYSQL_MAX_IDLE_CONNS:-10}
+  MYSQL_CONN_MAX_LIFETIME: ${MYSQL_CONN_MAX_LIFETIME:-30m}
+  MYSQL_CONN_MAX_IDLE_TIME: ${MYSQL_CONN_MAX_IDLE_TIME:-5m}
+  MYSQL_PING_TIMEOUT: ${MYSQL_PING_TIMEOUT:-3s}
+  GO_ENV: ${GO_ENV:-development}
+  GO_LOG_LEVEL: ${GO_LOG_LEVEL:-info}
+
 services:
   mysql:
     image: mysql:8.0.36
@@ -11,7 +26,7 @@ services:
       MYSQL_PASSWORD: ${MYSQL_PASSWORD:-change-me-db-password}
       TZ: UTC
     ports:
-      - "${MYSQL_PORT:-3306}:3306"
+      - "${COMPOSE_MYSQL_PORT:-3307}:3306"
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_0900_ai_ci
@@ -36,7 +51,7 @@ services:
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-change-me-redis-password}
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "${COMPOSE_REDIS_PORT:-6379}:6379"
     command:
       [
         "sh",
@@ -55,7 +70,101 @@ services:
       timeout: 3s
       retries: 20
 
+  migration:
+    build:
+      context: .
+      dockerfile: deploy/docker/go.Dockerfile
+      target: migrate
+    restart: "no"
+    environment:
+      <<: *go-db-env
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  db-seed:
+    build:
+      context: .
+      dockerfile: deploy/docker/go.Dockerfile
+      target: db-seed
+    restart: "no"
+    environment:
+      <<: *go-db-env
+    depends_on:
+      migration:
+        condition: service_completed_successfully
+
+  api:
+    build:
+      context: .
+      dockerfile: deploy/docker/go.Dockerfile
+      target: api
+    restart: unless-stopped
+    environment:
+      <<: *go-db-env
+      GO_API_ADDR: :8080
+      GO_SHUTDOWN_TIMEOUT: ${GO_SHUTDOWN_TIMEOUT:-10s}
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-change-me-redis-password}
+      REDIS_TLS_ENABLED: "false"
+      AUTH_IDENTITY_HMAC_KEY: ${AUTH_IDENTITY_HMAC_KEY:-dev-only-change-me-identity-hmac-key}
+      AUTH_SESSION_COOKIE_NAME: ${AUTH_SESSION_COOKIE_NAME:-mv_session}
+      AUTH_COOKIE_SECURE: "false"
+      AUTH_SESSION_TTL: ${AUTH_SESSION_TTL:-24h}
+      AUTH_REMEMBER_SESSION_TTL: ${AUTH_REMEMBER_SESSION_TTL:-720h}
+      AUTH_ALLOWED_ORIGINS: http://127.0.0.1:${WEB_PORT:-5173},http://localhost:${WEB_PORT:-5173}
+      AUTH_REGISTER_RATE_LIMIT: ${AUTH_REGISTER_RATE_LIMIT:-5}
+      AUTH_REGISTER_RATE_WINDOW: ${AUTH_REGISTER_RATE_WINDOW:-1h}
+      AUTH_LOGIN_RATE_LIMIT: ${AUTH_LOGIN_RATE_LIMIT:-10}
+      AUTH_LOGIN_RATE_WINDOW: ${AUTH_LOGIN_RATE_WINDOW:-5m}
+      AUTH_CHAT_RATE_LIMIT: ${AUTH_CHAT_RATE_LIMIT:-10}
+      AUTH_CHAT_RATE_WINDOW: ${AUTH_CHAT_RATE_WINDOW:-1m}
+      AUTH_CHAT_MAX_LENGTH: ${AUTH_CHAT_MAX_LENGTH:-4000}
+      AUTH_ROOM_WAITING_TTL: ${AUTH_ROOM_WAITING_TTL:-2h}
+      DATA_SECRET_KEY: ${DATA_SECRET_KEY:-dev-only-change-me-data-secret-encryption-key}
+      DATA_SECRET_KEY_ID: ${DATA_SECRET_KEY_ID:-local-v1}
+    ports:
+      - "127.0.0.1:${GO_API_PORT:-8080}:8080"
+    depends_on:
+      db-seed:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1:8080/health/ready >/dev/null || exit 1"
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 10s
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/docker/web.Dockerfile
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${WEB_PORT:-5173}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "wget -qO- http://127.0.0.1/healthz >/dev/null || exit 1"
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+
   ai:
+    profiles: ["ai"]
     build:
       context: .
       dockerfile: deploy/docker/ai.Dockerfile

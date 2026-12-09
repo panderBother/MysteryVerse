@@ -273,6 +273,17 @@ running
 3. 成本单位、默认预算和业务配额。
 4. 备用 Provider 与主 Provider Schema 兼容策略。
 
+Task 16 已将候选方案拆分为原子审批项，详见：
+
+- `docs/architecture/DQ-22-CURRENT-STATE.md`
+- `docs/architecture/DQ-22-DECISION-REVIEW.md`
+- `docs/architecture/DQ-22-DEPENDENCY-MAP.md`
+- `docs/architecture/DQ-22-APPROVAL-CHECKLIST.md`
+- `docs/architecture/decisions/DQ-22-APPROVAL-REVIEW.md`
+- `docs/architecture/decisions/DQ-22-IMPLEMENTATION-ROADMAP.md`
+
+上述文档不构成 DQ-22 批准。
+
 ## ADR 依赖
 
 - ADR-001：Python Run/Memory 仍非权威；MemoryCandidate 未经 Go 不得成为事实。

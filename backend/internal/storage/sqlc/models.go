@@ -203,6 +203,7 @@ type GameRoom struct {
 	RowVersion              uint32          `json:"row_version"`
 	CreatedAt               time.Time       `json:"created_at"`
 	UpdatedAt               time.Time       `json:"updated_at"`
+	RematchOfGameID         sql.NullString  `json:"rematch_of_game_id"`
 }
 
 type GameSearchClaim struct {

@@ -28,6 +28,10 @@ func NewHandler(service *Service) *Handler {
 
 func (h *Handler) RegisterRoutes(r chi.Router, auth *identity.Handler) {
 	r.Get("/api/v1/rooms", h.listPublic)
+	r.Group(func(invitationResolver chi.Router) {
+		invitationResolver.Use(auth.OriginMiddleware(), auth.OptionalSessionMiddleware())
+		invitationResolver.Post("/api/v1/invitations/resolve", h.resolveInvitation)
+	})
 
 	r.Group(func(protected chi.Router) {
 		protected.Use(auth.SessionMiddleware())
@@ -39,6 +43,8 @@ func (h *Handler) RegisterRoutes(r chi.Router, auth *identity.Handler) {
 			writes.Use(auth.CSRFMiddleware())
 			writes.Post("/api/v1/rooms", h.create)
 			writes.Post("/api/v1/rooms/{room_id}/join", h.join)
+			writes.Post("/api/v1/rooms/{room_id}/invitations", h.createInvitation)
+			writes.Post("/api/v1/rooms/{room_id}/invitations/revoke", h.revokeInvitations)
 			writes.Post("/api/v1/rooms/{room_id}/leave", h.leave)
 			writes.Post("/api/v1/rooms/{room_id}/ready", h.ready)
 			writes.Post("/api/v1/rooms/{room_id}/host-actions", h.hostAction)
@@ -315,4 +321,70 @@ func (h *Handler) events(w http.ResponseWriter, r *http.Request) {
 		CurrentSeq: current,
 		HasMore:    len(events) == limit,
 	}, false)
+}
+
+func (h *Handler) createInvitation(w http.ResponseWriter, r *http.Request) {
+	session, ok := identity.SessionFromContext(r.Context())
+	if !ok {
+		httpjson.WriteError(w, r, apperror.New("AUTH_REQUIRED", "Authentication is required.", false, nil))
+		return
+	}
+	var input InvitationInput
+	if err := httpjson.DecodeJSON(w, r, &input); err != nil {
+		httpjson.WriteError(w, r, err)
+		return
+	}
+	result, err := h.service.CreateInvitation(
+		r.Context(),
+		session.UserID,
+		chi.URLParam(r, "room_id"),
+		input,
+		strings.TrimSpace(r.Header.Get("Idempotency-Key")),
+	)
+	if err != nil {
+		httpjson.WriteError(w, r, err)
+		return
+	}
+	httpjson.WriteSuccess(w, r, http.StatusCreated, result, false)
+}
+
+func (h *Handler) resolveInvitation(w http.ResponseWriter, r *http.Request) {
+	var input ResolveInvitationInput
+	if err := httpjson.DecodeJSON(w, r, &input); err != nil {
+		httpjson.WriteError(w, r, err)
+		return
+	}
+	actorUserID := ""
+	if session, ok := identity.SessionFromContext(r.Context()); ok {
+		actorUserID = session.UserID
+	}
+	result, err := h.service.ResolveInvitation(r.Context(), actorUserID, input)
+	if err != nil {
+		httpjson.WriteError(w, r, err)
+		return
+	}
+	httpjson.WriteSuccess(w, r, http.StatusOK, result, false)
+}
+
+func (h *Handler) revokeInvitations(w http.ResponseWriter, r *http.Request) {
+	session, ok := identity.SessionFromContext(r.Context())
+	if !ok {
+		httpjson.WriteError(w, r, apperror.New("AUTH_REQUIRED", "Authentication is required.", false, nil))
+		return
+	}
+	if err := httpjson.DecodeJSON(w, r, &struct{}{}); err != nil {
+		httpjson.WriteError(w, r, err)
+		return
+	}
+	result, err := h.service.RevokeInvitations(
+		r.Context(),
+		session.UserID,
+		chi.URLParam(r, "room_id"),
+		strings.TrimSpace(r.Header.Get("Idempotency-Key")),
+	)
+	if err != nil {
+		httpjson.WriteError(w, r, err)
+		return
+	}
+	httpjson.WriteSuccess(w, r, http.StatusOK, result, result.IdempotentReplay)
 }

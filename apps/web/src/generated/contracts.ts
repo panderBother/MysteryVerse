@@ -1192,6 +1192,61 @@ export interface RoomJoinRequest {
 }
 /**
  * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "InvitationCreateRequest".
+ */
+export interface InvitationCreateRequest {
+  max_uses?: number;
+  expires_in_seconds?: number;
+  /**
+   * @minItems 1
+   * @maxItems 100
+   */
+  invitee_user_ids?: [Ulid, ...Ulid[]];
+}
+/**
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "InvitationCreateResponse".
+ */
+export interface InvitationCreateResponse {
+  invitation_token: string;
+  share_url: string;
+  expires_at: Timestamp;
+  max_uses: number;
+}
+/**
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "InvitationResolveRequest".
+ */
+export interface InvitationResolveRequest {
+  invitation_token: string;
+}
+/**
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "InvitationResolveResponse".
+ */
+export interface InvitationResolveResponse {
+  room_id: Ulid;
+  room_title: string;
+  game_type: GameType;
+  script_title: string;
+  room_status: RoomStatus;
+  player_count: number;
+  capacity: RoomCapacity;
+  requires_login: boolean;
+  requires_password: boolean;
+  joinable: boolean;
+  expires_at: Timestamp;
+}
+/**
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "InvitationRevokeResponse".
+ */
+export interface InvitationRevokeResponse {
+  revoked_count: number;
+  room_id: Ulid;
+}
+/**
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
  * via the `definition` "RoomReadyRequest".
  */
 export interface RoomReadyRequest {

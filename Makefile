@@ -1,4 +1,4 @@
-.PHONY: install dev build test lint format check docker-up docker-down smoke structure contracts-generate contracts-check db-generate db-check db-migrate db-status db-rollback db-test
+.PHONY: install dev build test lint format check docker-up docker-down stack-up stack-down stack-preflight smoke structure contracts-generate contracts-check db-generate db-check db-migrate db-status db-rollback db-seed db-test
 
 install:
 	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mv.ps1 install
@@ -27,6 +27,15 @@ docker-up:
 docker-down:
 	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mv.ps1 docker-down
 
+stack-up:
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mv.ps1 stack-up
+
+stack-down:
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mv.ps1 stack-down
+
+stack-preflight:
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mv.ps1 stack-preflight
+
 smoke:
 	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/mv.ps1 smoke
 
@@ -53,6 +62,9 @@ db-status:
 
 db-rollback:
 	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/database.ps1 migrate-down
+
+db-seed:
+	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/database.ps1 seed
 
 db-test:
 	powershell -NoProfile -ExecutionPolicy Bypass -File scripts/database.ps1 test

@@ -63,6 +63,7 @@ type Repository interface {
 	GetScriptVersion(ctx context.Context, id string) (sqlc.ScriptVersion, error)
 	GetScriptVersionForUpdate(ctx context.Context, id string) (sqlc.ScriptVersion, error)
 	ListScriptVersions(ctx context.Context, params sqlc.ListScriptVersionsParams) ([]sqlc.ScriptVersion, error)
+	GetScriptInfoByVersionID(ctx context.Context, id string) (sqlc.GetScriptInfoByVersionIDRow, error)
 	GetNextScriptVersionNo(ctx context.Context, scriptID string) (int32, error)
 	CreateScriptVersion(ctx context.Context, params sqlc.CreateScriptVersionParams) error
 	UpdateScriptDraftValidation(ctx context.Context, params sqlc.UpdateScriptDraftValidationParams) error
@@ -200,6 +201,9 @@ type Repository interface {
 		tokenHash []byte,
 	) (sqlc.InvitationToken, error)
 	IncrementInvitationUse(ctx context.Context, id string) error
+	GetInvitationByID(ctx context.Context, id string) (sqlc.InvitationToken, error)
+	GetInvitationForResolve(ctx context.Context, tokenHash []byte) (sqlc.GetInvitationForResolveRow, error)
+	RevokeActiveRoomInvitations(ctx context.Context, params sqlc.RevokeActiveRoomInvitationsParams) (int64, error)
 	ListPublicRooms(
 		ctx context.Context,
 		params sqlc.ListPublicRoomsParams,
@@ -294,6 +298,16 @@ type Repository interface {
 	) ([]string, error)
 	CreateSecretPayload(ctx context.Context, params sqlc.CreateSecretPayloadParams) error
 	GetSecretPayload(ctx context.Context, id string) (sqlc.SecretPayload, error)
+
+	ListGameHistoryByUser(
+		ctx context.Context,
+		params sqlc.ListGameHistoryByUserParams,
+	) ([]sqlc.ListGameHistoryByUserRow, error)
+	CountGameHistoryByUser(ctx context.Context, userID sql.NullString) (int64, error)
+	SummarizeGameHistoryByUser(
+		ctx context.Context,
+		userID sql.NullString,
+	) ([]sqlc.SummarizeGameHistoryByUserRow, error)
 
 	CreateNPCMemory(ctx context.Context, params sqlc.CreateNPCMemoryParams) error
 	ListNPCMemories(
@@ -562,6 +576,14 @@ func (r *MySQLRepository) ListScriptVersions(
 ) ([]sqlc.ScriptVersion, error) {
 	versions, err := r.queries.ListScriptVersions(ctx, params)
 	return versions, database.MapError(err)
+}
+
+func (r *MySQLRepository) GetScriptInfoByVersionID(
+	ctx context.Context,
+	id string,
+) (sqlc.GetScriptInfoByVersionIDRow, error) {
+	info, err := r.queries.GetScriptInfoByVersionID(ctx, id)
+	return info, database.MapError(err)
 }
 
 func (r *MySQLRepository) GetNextScriptVersionNo(
@@ -1210,6 +1232,30 @@ func (r *MySQLRepository) IncrementInvitationUse(
 	return requireOne(count, err)
 }
 
+func (r *MySQLRepository) GetInvitationByID(
+	ctx context.Context,
+	id string,
+) (sqlc.InvitationToken, error) {
+	invitation, err := r.queries.GetInvitationByID(ctx, id)
+	return invitation, database.MapError(err)
+}
+
+func (r *MySQLRepository) GetInvitationForResolve(
+	ctx context.Context,
+	tokenHash []byte,
+) (sqlc.GetInvitationForResolveRow, error) {
+	row, err := r.queries.GetInvitationForResolve(ctx, tokenHash)
+	return row, database.MapError(err)
+}
+
+func (r *MySQLRepository) RevokeActiveRoomInvitations(
+	ctx context.Context,
+	params sqlc.RevokeActiveRoomInvitationsParams,
+) (int64, error) {
+	count, err := r.queries.RevokeActiveRoomInvitations(ctx, params)
+	return count, database.MapError(err)
+}
+
 func (r *MySQLRepository) ListPublicRooms(
 	ctx context.Context,
 	params sqlc.ListPublicRoomsParams,
@@ -1592,6 +1638,26 @@ func (r *MySQLRepository) GetSecretPayload(
 ) (sqlc.SecretPayload, error) {
 	payload, err := r.queries.GetSecretPayload(ctx, id)
 	return payload, database.MapError(err)
+}
+func (r *MySQLRepository) ListGameHistoryByUser(
+	ctx context.Context,
+	params sqlc.ListGameHistoryByUserParams,
+) ([]sqlc.ListGameHistoryByUserRow, error) {
+	rows, err := r.queries.ListGameHistoryByUser(ctx, params)
+	return rows, database.MapError(err)
+}
+
+func (r *MySQLRepository) CountGameHistoryByUser(ctx context.Context, userID sql.NullString) (int64, error) {
+	total, err := r.queries.CountGameHistoryByUser(ctx, userID)
+	return total, database.MapError(err)
+}
+
+func (r *MySQLRepository) SummarizeGameHistoryByUser(
+	ctx context.Context,
+	userID sql.NullString,
+) ([]sqlc.SummarizeGameHistoryByUserRow, error) {
+	rows, err := r.queries.SummarizeGameHistoryByUser(ctx, userID)
+	return rows, database.MapError(err)
 }
 
 func (r *MySQLRepository) CreateNPCMemory(

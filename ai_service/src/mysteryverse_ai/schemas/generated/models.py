@@ -1286,6 +1286,57 @@ class RoomJoinRequest(BaseModel):
     preferred_seat_no: Annotated[int | None, Field(ge=1)] = None
 
 
+class InvitationCreateRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    max_uses: Annotated[int | None, Field(ge=1, le=100)] = None
+    expires_in_seconds: Annotated[int | None, Field(ge=60, le=604800)] = None
+    invitee_user_ids: Annotated[list[Ulid] | None, Field(max_length=100, min_length=1)] = None
+
+
+class InvitationCreateResponse(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    invitation_token: Annotated[str, Field(max_length=256, min_length=1)]
+    share_url: Annotated[str, Field(max_length=512, min_length=1)]
+    expires_at: Timestamp
+    max_uses: Annotated[int, Field(ge=1, le=100)]
+
+
+class InvitationResolveRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    invitation_token: Annotated[str, Field(max_length=256, min_length=1)]
+
+
+class InvitationResolveResponse(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    room_id: Ulid
+    room_title: Annotated[str, Field(max_length=120, min_length=1)]
+    game_type: GameType
+    script_title: Annotated[str, Field(max_length=200, min_length=1)]
+    room_status: RoomStatus
+    player_count: Annotated[int, Field(ge=0)]
+    capacity: RoomCapacity
+    requires_login: bool
+    requires_password: bool
+    joinable: bool
+    expires_at: Timestamp
+
+
+class InvitationRevokeResponse(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    revoked_count: Annotated[int, Field(ge=0)]
+    room_id: Ulid
+
+
 class RoomReadyRequest(BaseModel):
     model_config = ConfigDict(
         extra="forbid",

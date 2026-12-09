@@ -327,6 +327,11 @@ BLOCKED、DEFERRED 或未决契约不得通过假设继续实现。发现新冲�
 
 ## 12. 当前基线与开工门禁
 
+- 当前开发优先级为 **Playable MVP-first**：P0-P7 围绕本地启动、用户/房间、
+  核心游戏、前端闭环、多人验证和交付推进；Provider 生产治理、真实模型与 AI DM
+  属于 P8/后续门禁，不得阻塞可玩闭环。
+- 可玩性状态统一以 `docs/PLAYABLE_MVP_STATUS.md` 为索引；不得用文档计划替代
+  代码、测试或真实启动证据。
 - 当前仓库已具备 Monorepo、Contracts、数据库迁移、数据访问平台、用户认证和等待房 REST 业务代码。后续任务不得把这些既有实现视为空仓库并重新生成。
 - 不得仅因设计文档存在就初始化项目；工程初始化必须由明确的 TASKS 任务或用户指令触发。
 - 当前 ADR 状态仍为 3 项 Accepted、7 项 Proposed；DQ-18/DQ-19 已获负责人批准
@@ -375,6 +380,33 @@ BLOCKED、DEFERRED 或未决契约不得通过假设继续实现。发现新冲�
   Integration、Multi-Worker、Recovery/Cleanup、Backup/Restore 和 Summary 全部
   成功；Hosted CI Verification 通过。Production Verification 仍为
   `NOT VERIFIED`。证据见 `docs/architecture/task-15-first-ci-execution.md`。
+- Task 16 已完成 DQ-22 Provider Governance 架构评审，并生成 Current State、
+  Decision Review、Dependency Map 和 Approval Checklist。DQ-22 仍为
+  `PROPOSED`，真实 Provider、自动 fallback、Production KMS/Region 和
+  `llm_usage_records` 实施均未获批准。
+- Task 17 已完成 DQ-22 Phase 1（Registry、Adapter、Credential）审批材料。
+  `DQ-22-01A/01B/01C/02A/02B` 均保持 PROPOSED，等待负责人逐项批准；未修改
+  Provider、Runtime、数据库或真实凭据。
+- Task 18 已完成 DQ-22 Owner Approval Readiness 文档审计，实际 19 个原子项
+  均有完整审批材料并保持 `PENDING`。仓库不存在 `DQ-22-02C`/`DQ-22-06C`，
+  必须由负责人确认是否为遗漏；实施路线图仅为规划，不代表获批或实施。
+- Playable MVP `PLAY-001` 已接通 Web 登录/大厅/等待房/基础游戏工作区，并新增
+  Go `advance-phase` 与可读 CSRF Cookie。完整多人 E2E、Demo Seed 和完整
+  Compose 启动链仍未验证。
+- `PLAY-002` 已实现固定、幂等的 `system_seed` Demo Script 和独立
+  `backend/cmd/db-seed`；单元测试通过，真实 MySQL Seed 仍 `NOT VERIFIED`。
+- `PLAY-003` 已实现 MySQL → Migration → Seed → API → Web 的 Compose 依赖链、
+  Go/Web Dockerfile、Nginx API 代理和运行期 MySQL readiness；当前无 Docker，
+  只能标记 `STATIC-VERIFIED / DOCKER NOT VERIFIED`。
+- `PLAY-003A` 环境审计确认当前 Windows 用户非管理员、Docker Desktop 已卸载、
+  Docker CLI/Daemon 缺失，WSL Ubuntu 集成失效。`stack-preflight` 已提供；宿主
+  MySQL 3306 冲突通过 Compose 默认映射 3307 规避。真实 Compose 验证仍 `BLOCKED`。
+- `PLAY-004` 已暴露 Game Leave，局内房主离开会转移给最早有效玩家；最后玩家
+  离开生成异常结算并进入 `room.result_ready`。等待房房主踢人/转移/关闭 UI
+  已接入；Restart 语义随后由 DQ-23 批准。
+- DQ-23 经负责人 PLAY-005 指令批准：Rematch 创建绑定同一 Script Version 的新
+  Room，发起人成为 Host，原参与者作为候选名单，新局重新 Ready 与分配身份；
+  旧 GameSession/Event/Result 保留。
 - DQ-20、DQ-22、ADR-001/004/005/008 仍未被批准。外部 MCP、真实 Provider、
   Memory、正式事件版本、暂停恢复和持久 PlayerContext 继续保持门禁。
 - 开始任何 TASKS 任务前，应先完成其契约缺口和依赖检查；不得把 BLOCKED、DEFERRED 或 P1 可选能力反向当作无争议的 P0 前置。

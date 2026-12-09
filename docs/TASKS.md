@@ -185,6 +185,297 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
   Backup/Restore `status=verified`。
 - **证据**：`docs/architecture/task-15-first-ci-execution.md`。
 
+### 1.8 Task 16 DQ-22 Provider Governance Review
+
+- **状态**：`DONE`（仅架构评审）；DQ-22 仍 `PROPOSED / AWAITING APPROVAL`。
+- **实际变更**：新增 DQ-22 Current State、Decision Review、Dependency Map、
+  Approval Checklist；无业务代码、迁移、Provider 或 Runtime 行为修改。
+- **审计结论**：现有能力为 Mock/OpenAI-compatible adapter、timeout、有限 retry、
+  Token Usage、D3/D4 Context 默认过滤；缺乏 Registry、KMS Credential Reference、
+  Route Policy、Budget/Quota、Circuit Breaker、Fallback、Region 和正式 Usage 表。
+- **审批项**：`DQ-22-01A` 至 `DQ-22-07C`。
+- **未批准**：真实 Provider、D2/D3/D4 外发、自动 fallback、生产 KMS 和
+  `llm_usage_records` 实施。
+
+### 1.9 Task 17 DQ-22 Phase 1 Approval Preparation
+
+- **状态**：`DONE`（审批材料准备）；DQ-22 Phase 1 仍
+  `PROPOSED / AWAITING OWNER APPROVAL`。
+- **实际变更**：新增 Registry、Adapter、Credential 详细评审，Phase 1
+  Approval 与 Dependencies；无业务代码、Schema、Migration 或真实凭据修改。
+- **原始审批项**：`DQ-22-01A`、`DQ-22-01B`、`DQ-22-01C`、`DQ-22-02A`、
+  `DQ-22-02B`。
+- **推荐**：静态版本化 Registry；reviewed built-in Adapter；平台维护
+  Capability Schema；生产 KMS/Secret Manager Reference；完整 Credential
+  Lifecycle。
+- **仍需负责人审批**：上述五项全部。
+
+### 1.10 Task 18 DQ-22 Owner Approval Readiness
+
+- **状态**：`DONE`（审批材料准备）；DQ-22 仍
+  `PROPOSED / PENDING OWNER APPROVAL`。
+- **实际变更**：新增 DQ-22 Approval Review 与 Implementation Roadmap；补齐实际
+  存在的 19 个原子决策审批字段；无业务代码、Migration、Provider、Runtime、
+  Secret 或生产配置修改。
+- **原子 ID**：`DQ-22-01A` 至 `DQ-22-07C`，实际 19 项。
+- **材料缺口**：仓库不存在 `DQ-22-02C` 与 `DQ-22-06C`；不得自行补写或批准。
+- **测试命令**：`./scripts/check-structure.ps1`、文档链接/ID/状态扫描、
+  `git -c core.whitespace=cr-at-eol diff --check`。
+- **测试结果**：全部通过。结构检查通过；19 个实际 Decision ID 均有 12 项审批
+  字段，19 个审批状态均为 `PENDING`，未填写 `APPROVED`；12 个相关文档的
+  相对 Markdown 链接有效；新治理文档无尾随空白；DQ-22/DQ-20/ADR 状态无漂移。
+- **验收证据**：`docs/architecture/decisions/DQ-22-APPROVAL-REVIEW.md`、
+  `docs/architecture/decisions/DQ-22-IMPLEMENTATION-ROADMAP.md`。
+- **剩余风险**：所有原子项仍为 `PENDING`；Phase 1 仍未获批准；Production、
+  真实 KMS、真实 Provider 和 Region 政策均未验证。
+
+### 1.11 Playable MVP-First Development
+
+- **目标调整**：当前主目标为本地可启动、多人加入、完成并重开一局推理游戏；
+  Provider 生产治理与 AI DM 继续后置，P8 能力不得阻塞 P0-P7。
+- **状态索引**：`docs/PLAYABLE_MVP_STATUS.md`。
+- `PLAY-001`：前端登录/注册、公开大厅、等待房、基础游戏工作区、CSRF 与
+  Idempotency 自动处理，以及 Go `advance-phase` 端点。
+  - **状态**：IMPLEMENTED / TESTED；完整真实多用户 E2E 仍为 NOT VERIFIED。
+  - **Web**：新增 `/login`、`/`、`/rooms/{room_id}`、`/games/{game_id}`。
+  - **Go**：登录/注册设置可读 CSRF Cookie；新增
+    `POST /api/v1/games/{game_id}/advance-phase`。
+  - **门禁**：没有修改 Provider、DQ、ADR、AI DM，也没有新增 Migration。
+  - **测试命令**：`./scripts/mv.ps1 check`；Vite Dev Server + Chrome Headless。
+  - **测试结果**：全部通过；Web 37 tests，Go test/build，Python 63 passed /
+    4 skipped，Contracts/SQLC 漂移检查通过。
+  - **启动证据**：Web `/login`、`/`、`/src/main.tsx` HTTP 200；登录页 Desktop/
+    Mobile Screenshot 已生成；Python `/health/live` 与 `/health/ready` 为 200。
+    Go API 尝试启动后因本机 MySQL 开发凭据不可用返回 `1045 Access denied`；
+    完整多人流程因此为 `NOT VERIFIED`。
+- `PLAY-002`：Demo Script Seed 与 `db-seed`。
+  - **状态**：`IMPLEMENTED / UNIT-TESTED`；真实 MySQL Integration 与 Docker
+    Verification 仍为 `NOT VERIFIED`。
+  - **Seed**：固定公开 slug `mv-demo-first-case`，`source_kind=system_seed`；
+    两角色、四阶段、一个搜证点和一个私密线索。
+  - **幂等**：MySQL Advisory Lock、固定 ID、单事务、存在即完整性校验；冲突或
+    被修改时失败而不覆盖。
+  - **入口**：`backend/cmd/db-seed`、`./scripts/mv.ps1 db-seed`、
+    `make db-seed`。
+  - **实际变更**：`backend/internal/seed/`、`backend/cmd/db-seed/`、
+    `scripts/database.ps1`、`scripts/mv.ps1`、`scripts/playable-smoke.ps1`、
+    `Makefile`、README、DATABASE_DESIGN。
+  - **测试**：Seed Spec/Policy/ID 单元测试通过；MySQL 集成测试已编写，但因
+    `MYSQL_TEST_DSN`/Docker 不可用未执行。
+  - **测试命令**：`go test ./internal/seed`、`./scripts/mv.ps1 check`。
+- `PLAY-003`：Web/API/Migration/Seed 的完整 Compose 启动链。
+  - **状态**：`IMPLEMENTED / STATIC-VERIFIED`；`DOCKER VERIFIED` 为
+    `NOT VERIFIED`。
+  - **服务依赖**：MySQL healthy → migration completed → db-seed completed →
+    API healthy → Web healthy。
+  - **实际变更**：`docker-compose.yml`、Go/Web Dockerfile、
+    `deploy/web/nginx.conf`、`.dockerignore`、`.env.example`、统一命令和 README。
+  - **静态验证**：Compose YAML、关键 `depends_on.condition`、Nginx API 代理、
+    SPA fallback、健康检查和 Seed 命令标记通过检查。
+  - **未验证**：当前机器无 Docker CLI；未执行镜像 Build、Compose Up、Volume
+    初始化、Migration/Seed 容器运行和浏览器到 API 的真实代理链路。
+  - **静态检查**：PowerShell Parser、PyYAML、`actionlint v1.7.7` 通过；
+    `./scripts/mv.ps1 check` 通过。
+  - **Hosted 验证入口**：
+    `.github/workflows/playable-stack-verification.yml` 已创建但未触发。
+- `PLAY-003A`：Local Docker Runtime Bootstrap & First Compose Verification。
+  - **状态**：`BLOCKED`；代码与静态配置已准备，Docker Runtime 缺失。
+  - **环境证据**：Windows 11 build 26200；WSL Ubuntu 24.04 已安装但停止/集成失效；
+    Hypervisor 可用；当前 PowerShell `IsAdmin=False`；Docker Desktop 已卸载；
+    Docker CLI 和 Docker daemon 不存在。
+  - **实际修复**：新增 `scripts/docker-preflight.ps1` 与 `stack-preflight` 命令；
+    Compose 宿主机 MySQL 默认端口改为 3307，规避本机 3306 占用。
+  - **用户操作**：需在管理员 PowerShell 安装 Docker Desktop，启动后启用 Ubuntu
+    WSL integration，再执行 `stack-preflight`、`docker compose up --build` 和
+    `playable-smoke.ps1`。
+  - **未验证**：Docker CLI、Compose Plugin、Daemon、Compose Up、容器 Health、
+    Migration/Seed 容器、HTTP/Browser 链路、Smoke Test。
+- `PLAY-004`：Game Leave/Restart 和房主管理闭环。
+  - **状态**：`IMPLEMENTED / TESTED`；真实 MySQL Integration `NOT VERIFIED`。
+  - **已完成**：`POST /api/v1/games/{game_id}/leave`、局内房主自动转移、
+    最后玩家离开触发异常结算、正常结束/异常结束进入 `room.result_ready`。
+  - **前端**：游戏内“放弃本局”确认、等待房踢人/转移房主/关闭房间。
+  - **测试**：Go Service/HTTP Integration 测试已扩展；Web 房主管理交互测试通过。
+- `PLAY-005`：Game Rematch / Restart。
+  - **状态**：`IMPLEMENTED / UNIT-TESTED / WEB-TESTED`；MySQL Integration
+    `SKIPPED`，HTTP/Browser E2E `NOT VERIFIED`。
+  - **Decision**：`DQ-23-GAME-REMATCH`，负责人于 2026-12-01 明确批准。
+  - **Backend**：新 Room、同 Script Version、发起人 Host、原参与者候选名单、
+    新成员重新 Ready、旧 GameSession/Event/Result 保留。
+  - **API**：`POST /api/v1/games/{game_id}/rematch`。
+  - **Database**：`00010_game_rematch.sql` 新增
+    `game_rooms.rematch_of_game_id`、外键与索引。
+  - **Frontend**：结算/异常结束页“再开同剧本”，Loading、防重复、错误提示和
+    成功跳转新 Room；同一次结算页会话内复用 `Idempotency-Key`，失败/超时重试
+    不会创建第二个房间，重新进入页面才生成新键。
+  - **测试**：Rematch 单元测试、并发同键测试、Game Rematch 前端交互测试
+    （含失败重试幂等键复用）；2026-12-01 复验 `go build/test`、Web
+    `vitest/eslint/tsc/vite build` 全部通过。
+- `PLAY-006`：Game History — Backend, API, Frontend & Tests。
+  - **状态**：`IMPLEMENTED / TESTED`；真实 MySQL Integration `NOT VERIFIED`
+    （当前无 Docker/DSN），Browser E2E 未执行。
+  - **实际变更**：
+    `backend/internal/storage/queries/history.sql`、
+    `backend/internal/storage/sqlc/history.sql.go`、
+    `backend/internal/storage/repository.go`、
+    `backend/internal/history/{model,service,http}.go`、
+    `backend/internal/history/{service_test,http_test}.go`、
+    `backend/internal/identity/http.go`（测试会话注入 seam）、
+    `backend/cmd/api/main.go`、
+    `apps/web/src/features/history/api.ts`、
+    `apps/web/src/pages/history/{HistoryPage,HistoryDetailPage}.tsx`、
+    `apps/web/src/app/router.tsx`、
+    `apps/web/src/components/AppShell.tsx`、
+    `apps/web/tests/history-page.test.tsx`、
+    `docs/API_DESIGN.md`、`docs/PLAYABLE_MVP_STATUS.md`、`docs/TASKS.md`。
+  - **Backend**：`GET /api/v1/me/history` 分页列表（默认 1/10、最大 50、
+    `settled_at DESC + game_id DESC` 稳定排序）与
+    `GET /api/v1/me/history/{game_id}` 结算详情；统计只计入
+    `status=completed`，aborted 仅入列不计胜负；身份展示遵循现有权限模型
+    （本人角色始终可见，他人角色仅 revealed 时可见，aborted 不揭示他人）。
+  - **Database**：无 Migration；复用 `game_players`、`game_sessions`、
+    `game_results`、`game_roles`、`secret_payloads` 与既有
+    `ix_game_players_user_time` 索引，新增 4 个 SQLC 查询并通过
+    `database.ps1 check` 漂移检查。
+  - **Frontend**：`/me/history` 统计区、列表、Loading/Empty/Error/Retry/分页、
+    大厅空态入口；`/me/history/:gameId` 结算详情、玩家列表与已授权角色；
+    AppShell 导航新增 History 入口。
+  - **测试命令**：`go build ./...`；`go test ./...`；
+    `.\scripts\database.ps1 check`；Web `npm run test:run / lint / typecheck /
+    build / format:check`；`.\scripts\contracts.ps1 check`。
+  - **测试结果**：Go 全部包通过（含 history Service 9 项、HTTP 7 项）；
+    Web 8 个测试文件 47 项全部通过；SQLC/Contracts 漂移检查通过。
+  - **验收证据**：见 `docs/PLAYABLE_MVP_STATUS.md` 第 9 节验证证据。
+  - **剩余风险**：真实 MySQL/浏览器 E2E 未验证（环境受限）；历史列表依赖
+    `game_results` JOIN，无结果的异常结束对局不出现在列表中（与详情行为一致）。
+- `PLAY-009`：Script Detail / Room Creation（用户指令别名 `PLAY-007`）。
+  - **状态**：`IMPLEMENTED / UNIT-TESTED / WEB-TESTED`；真实 MySQL
+    Integration `NOT VERIFIED`，Browser E2E 未执行。
+  - **Decision**：无新增 DQ/ADR；沿用现有 Script published/public/active publication
+    规则与 Room Create API。
+  - **实际变更**：`backend/internal/script/{model.go,service.go}`、
+    `backend/internal/script/service_public_test.go`、
+    `apps/web/src/features/script/api.ts`、
+    `apps/web/src/pages/script/ScriptDetailPage.tsx`、
+    `apps/web/src/pages/lobby/LobbyPage.tsx`、
+    `apps/web/src/app/router.tsx`、
+    `apps/web/tests/script-detail.test.tsx`、
+    `docs/API_DESIGN.md`、`docs/UI_DESIGN.md`、
+    `docs/PLAYABLE_MVP_STATUS.md`、`docs/DESIGN_REVIEW.md`。
+  - **Backend/API**：`GET /api/v1/scripts/{script_id}` 匿名可用；服务端校验
+    26 位 ULID，SQL 强制未删除、`status=published`、active public publication、
+    `script_versions.status=published_public`，再加载可玩 Runtime 内容；未发布、
+    私有、下架或无效 ID 统一返回 `CONTENT_NOT_FOUND`。
+  - **Projection**：仅返回脚本公开元数据、版本摘要、可见性允许的公开角色档案/目标
+    与 `public|room` 搜证场景；不返回 owner/draft/版本指针、Blueprint、Manifest、
+    ValidationReport、私密角色字段、线索、结局、资产或 point-clue 映射。
+  - **Frontend**：新增 `/scripts/:scriptId`；大厅剧本标题和有封面时的封面链接进入详情；详情页
+    支持 Loading/Error/Retry、封面与简介 fallback、公开角色/搜证预览；创建房间
+    使用详情返回的 `script_version_id`，Loading 禁用防重复、错误显示、成功进入
+    `/rooms/:roomId`。
+  - **测试命令**：`go build ./...`、`go test ./...`、`go vet ./...`；
+    Web `npm run test:run / lint / typecheck / build / format:check`；
+    `./scripts/database.ps1 check`、`./scripts/contracts.ps1 check`、
+    `./scripts/mv.ps1 check`。
+  - **测试结果**：Go 全部包通过；Script Detail 投影/泄漏过滤/非法 ID 测试通过；
+    Web 9 个测试文件 54 项全部通过（其中 Script Detail 7 项）；SQLC、Contracts、
+    Monorepo、Python lint/type/test/build 均通过。
+  - **验收证据**：见 `docs/PLAYABLE_MVP_STATUS.md` 第 9 节验证证据。
+  - **剩余风险**：真实 MySQL/API/Browser E2E 未验证（当前无 Docker/DSN）；评分、
+    标签、推荐和作者编辑视图不在本任务范围。
+- `PLAY-010`：Room Invitation & Join Flow。
+  - **状态**：`IMPLEMENTED / TESTED`；真实 MySQL Integration `SKIPPED`
+    （`MYSQL_TEST_DSN` 不可用），Browser E2E 未执行。
+  - **Decision**：无新增 DQ/ADR；复用已批准的 Session/CSRF、Room Join 和
+    `invitation_tokens` 表，不修改 Proposed ADR 状态。
+  - **实际变更**：
+    `backend/internal/storage/queries/room_flow.sql`、
+    `backend/internal/storage/sqlc/*`、
+    `backend/internal/storage/repository.go`、
+    `backend/internal/room/{model.go,helpers.go,invitation.go,http.go}`、
+    `backend/internal/room/{invitation_test.go,invitation_http_integration_test.go}`、
+    `backend/internal/identity/http.go`、
+    `ai_service/src/mysteryverse_ai/agent_runtime/__init__.py`、
+    `ai_service/src/mysteryverse_ai/api/dependencies.py`、
+    `ai_service/src/mysteryverse_ai/config.py`、
+    `ai_service/src/mysteryverse_ai/workflows/generation/graph.py`、
+    `packages/contracts/json-schema/mysteryverse.schema.json`、
+    `packages/contracts/*generated*`、
+    `apps/web/src/features/invitation/api.ts`、
+    `apps/web/src/pages/invite/InvitePage.tsx`、
+    `apps/web/src/pages/room/RoomPage.tsx`、
+    `apps/web/src/app/router.tsx`、
+    `apps/web/tests/{invitation-page.test.tsx,room-host-management.test.tsx}`、
+    `docs/API_DESIGN.md`、`docs/UI_DESIGN.md`、
+    `docs/PLAYABLE_MVP_STATUS.md`。
+  - **Invitation Model**：仅等待期房主可创建邀请；默认 10 次/1 小时，上限 100 次/7 天；
+    可选 `invitee_user_ids` 目标允许名单；撤销按房间原子失效当前邀请。
+  - **Security**：raw token 不落库；数据库仅存 `token_hash`。幂等重放通过
+    invitation ID 与服务端 HMAC 重新派生 raw token，不持久化明文、不记录 token。
+  - **Backend/API**：`POST /rooms/{room_id}/invitations`（host + CSRF +
+    Idempotency）、`POST /rooms/{room_id}/invitations/revoke`（host + CSRF +
+    Idempotency）、`POST /invitations/resolve`（Origin + optional session，只读）。
+    Resolve 仅返回最小房间摘要；加入仍由现有 Join API 做密码、成员、容量、状态和
+    邀请校验。
+  - **Frontend**：公开 `/invite/:token` 展示房间摘要、登录 CTA 与登录返回
+    `/invite/:token`、密码房输入、不可加入/错误反馈；加入成功进入等待房。
+    等待房房主可生成/复制/撤销邀请，非房主不可见邀请操作。
+  - **Database**：无 Migration；复用 `invitation_tokens` 及既有房间约束，新增 3 个
+    SQLC 查询并通过 SQLC 漂移检查。
+  - **测试命令**：`go build ./...`、`go vet ./...`、`go test ./...`；
+    `.\scripts\database.ps1 check`、`.\scripts\contracts.ps1 check`；
+    Web `npm run test:run / lint / typecheck / format:check / build`。
+  - **测试结果**：Go 全部包通过；SQLC/Contracts 漂移检查通过；Web 10 个测试文件
+    65 项全部通过；Lint、TypeScript、Prettier 和 Vite Build 通过。
+    Python Ruff/Mypy 通过，Pytest 通过（MySQL 条件跳过）；已修复契约检查
+    后复跑 Mypy 暴露的既有类型注解/unused-ignore/re-export 问题。
+  - **验收证据**：见 `docs/PLAYABLE_MVP_STATUS.md` 第 9 节验证证据。
+  - **剩余风险**：真实 MySQL 并发/边界 Integration 未执行；真实浏览器和双端加入
+    E2E 未执行；短房间码、好友/邮件邀请通知和 WebSocket 实时邀请状态不在范围。
+- `PLAY-011`：Room Invitation E2E Verification。
+  - **状态**：`DONE`；Browser E2E 7/7 PASS（真实 Chromium）；真实 MySQL
+    Integration PASS（`MYSQL_TEST_DSN=127.0.0.1:3307/mysteryverse`）；
+    并发集成测试 PASS；Docker/Compose 验证仍 `NOT VERIFIED`。
+  - **Decision**：无新增 DQ/ADR；复用 PLAY-010 已有 Invitation Service 与 API，
+    不修改 Proposed ADR 状态。
+  - **实际变更**：
+    `backend/internal/game/runtime/control.go`（修复 LeaveGameResult.RoomStatus
+    被覆盖导致异常结算后 room.result_ready 丢失）、
+    `backend/internal/room/helpers.go`（修复并发同 Idempotency-Key
+    CreateInvitation 败者 CodeConflict 误映射为 ROOM_NOT_WAITING，
+    改为正确 replay 或 IDEMPOTENCY_CONFLICT）、
+    `backend/internal/room/invitation_test.go`（新增
+    TestRoomInvitationConcurrency：4 并发 Join 单次邀请恰好 1 成功、
+    并发同 key CreateInvitation 无重复、不同 key 不同 token、Revoke 后并发
+    Join 全部失败）、
+    `backend/internal/seed/seeder_integration_test.go`（修复 time.Duration
+    纳秒误传 ×2 和 cleanupDemoSeed FK 顺序/隔离缺陷）、
+    `tests/e2e/helpers.ts`、`tests/e2e/invitation.e2e.spec.ts`、
+    `tests/e2e/invitation-boundaries.e2e.spec.ts`、
+    `playwright.config.ts`、
+    `docs/TASKS.md`、`docs/PLAYABLE_MVP_STATUS.md`、`docs/DESIGN_REVIEW.md`。
+  - **Browser E2E 覆盖**（7 场景，独立浏览器 Context，测试后清理房间/邀请）：
+    房主创建/复制/非房主隐藏；未登录打开邀请 → 登录返回原邀请页 → 加入；
+    密码房正确/错误密码；撤销后旧链接 Join 失败且不可重复绕过；可控过期/
+    最大次数/resolve 只读；满员/开局/关闭/allowlist/重复加入幂等；
+    双用户 Ready + Start 完整 REST 流程。
+  - **MySQL 并发验证**：4 用户并发争抢单次邀请最后席位恰好 1 成功（use_count=1，
+    其余 INVITATION_INVALID）；并发同 Idempotency-Key 全部返回同 token 且
+    无重复邀请；不同 key 正常；Revoke 与 Join 并发时撤销后 Join 全部拒绝。
+  - **测试命令**：`npx playwright test --reporter=line`；
+    `go build ./...`、`go vet ./...`、
+    `go test ./internal/room/... ./internal/game/... -count=1`；
+    `.\scripts\database.ps1 check`、`.\scripts\contracts.ps1 check`；
+    Web `npm run test:run / lint / typecheck / format:check / build`。
+  - **测试结果**：全部 PASS。Go room+game 集成 2 包通过；SQLC/Contracts
+    漂移检查通过；Web 10 文件 65 测试通过；Lint/TypeScript/Prettier/Vite
+    Build 通过；Playwright 7/7 通过（13.3s）。
+  - **验收证据**：`docs/PLAYABLE_MVP_STATUS.md` 第 9 节；Playwright 7 passed
+    输出；Go 并发测试 `ok backend/internal/room 3.983s` 输出。
+  - **剩余风险**：Docker/Compose 容器化启动链仍 NOT VERIFIED；WebSocket 实时
+    邀请状态和短房间码不在范围；`mapRoomStorageError` 全局 CodeConflict→
+    ROOM_NOT_WAITING 映射未逐路径审计（仅修复了 idempotency 路径）。
+- `PLAY-007`：WebSocket 实时同步。状态 `BLOCKED`（ADR-002/004/005/006）。
 - `PLAY-012`：双人独立搜证 + Realtime 路线。
   - **状态**：`DONE`
   - **Decision**：无新增 DQ/ADR；不实现 WebSocket，不冻结 Proposed 契约。
@@ -218,6 +509,21 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     `mysteryverse_e2e` 完成迁移重建和 Seed。
   - **剩余风险**：旧版 Demo Seed 的既有数据库不会自动升级；必须按 Seed 保护
     策略清理并重播。Docker/Compose、Realtime、生产部署仍不在本轮验证范围。
+- `PLAY-008`：两浏览器完整 Playwright 闭环。
+  - **状态**：`DONE`；真实 MySQL/API/浏览器闭环已验证，Docker/Compose 仍不在本轮范围。
+  - **实际变更**：新增 `tests/e2e/game-lifecycle.e2e.spec.ts`；验证双独立
+    Browser Context 注册、建房、邀请加入、Ready、开局、读阶段、局外 403、
+    刷新恢复、搜证、非法投票、手动推进、投票、结算、历史、Rematch 和第二局开局。
+  - **测试命令**：`npx playwright test tests/e2e/game-lifecycle.e2e.spec.ts`。
+  - **测试结果**：1 passed（约 1.1 分钟）；真实 MySQL `mysteryverse_e2e`、
+    Go API `:8080` 和 Vite `:5173`。
+  - **验收证据**：Demo 剧本 `mv-demo-first-case` 双角色 `林舟/许岚` 私有投影、
+    `murder_solved/innocents` 结算、双方历史结果、Rematch 新房同
+    `script_version_id`、旧局 completed 且新局 running。
+  - **剩余风险**：Demo 剧本只有一个全局可耗尽搜证点，B 不再重复搜查；
+    WebSocket 实时同步仍依赖未批准 ADR，本测试使用现有 REST 刷新/轮询；
+    Docker/Compose 和生产部署继续 NOT VERIFIED。
+
 可以先行：
 
 - P0-INF-001 及无 Proposed 语义的工程骨架。
@@ -3603,6 +3909,3 @@ Coding Agent 完成任务时，至少更新该任务的以下字段：
 3. 契约、迁移、生成代码没有未提交漂移。
 4. 测试失败不是用跳过、放宽断言或删除用例规避。
 5. 发现新冲突已登记到 `§0.5`，并获得明确处置。
-
-
-

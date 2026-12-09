@@ -316,8 +316,51 @@ type Publication struct {
 	RowVersion    uint32     `json:"row_version"`
 }
 
+type PublicScript struct {
+	ID                string    `json:"script_id"`
+	PublicSlug        *string   `json:"public_slug,omitempty"`
+	Title             string    `json:"title"`
+	Summary           *string   `json:"summary"`
+	GameType          string    `json:"game_type"`
+	SourceKind        string    `json:"source_kind"`
+	RightsType        string    `json:"rights_type"`
+	Status            string    `json:"status"`
+	CoverAssetURI     *string   `json:"cover_asset_uri,omitempty"`
+	Language          string    `json:"language"`
+	ContentRating     string    `json:"content_rating"`
+	MinPlayers        int       `json:"min_players"`
+	MaxPlayers        int       `json:"max_players"`
+	DurationMinutes   int       `json:"duration_minutes"`
+	Difficulty        string    `json:"difficulty"`
+	AIAssistedRatioBP int       `json:"ai_assisted_ratio_bp"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+type PublicCharacter struct {
+	ID            string   `json:"character_id"`
+	CharacterKey  string   `json:"character_key"`
+	DisplayName   string   `json:"display_name"`
+	RoleClass     string   `json:"role_class"`
+	PublicProfile string   `json:"public_profile"`
+	PublicGoals   []string `json:"public_goals"`
+	SortOrder     int      `json:"sort_order"`
+}
+
+type PublicSearchPoint struct {
+	ID                string `json:"search_point_id"`
+	Title             string `json:"title"`
+	PublicDescription string `json:"public_description"`
+	MaxSearches       int    `json:"max_searches"`
+}
+
+type PublicContent struct {
+	Characters   []PublicCharacter   `json:"characters"`
+	SearchPoints []PublicSearchPoint `json:"search_points"`
+}
+
 type PublicScriptDetail struct {
-	Script  Script  `json:"script"`
-	Version Version `json:"version"`
-	Content Content `json:"content"`
+	Script  PublicScript   `json:"script"`
+	Version VersionSummary `json:"version"`
+	Content PublicContent  `json:"content"`
 }

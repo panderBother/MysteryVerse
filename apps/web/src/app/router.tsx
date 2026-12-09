@@ -1,12 +1,53 @@
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 
-import { FoundationPage } from "../pages/foundation/FoundationPage";
+import { AuthGate } from "../features/auth/AuthGate";
+import { AuthPage } from "../pages/auth/AuthPage";
+import { GamePage } from "../pages/game/GamePage";
+import { HistoryDetailPage } from "../pages/history/HistoryDetailPage";
+import { HistoryPage } from "../pages/history/HistoryPage";
+import { InvitePage } from "../pages/invite/InvitePage";
 import { NotFoundPage } from "../pages/not-found/NotFoundPage";
+import { LobbyPage } from "../pages/lobby/LobbyPage";
+import { RoomPage } from "../pages/room/RoomPage";
+import { ScriptDetailPage } from "../pages/script/ScriptDetailPage";
 
 const router = createBrowserRouter([
   {
-    path: "/",
-    element: <FoundationPage />,
+    path: "/login",
+    element: <AuthPage />,
+  },
+  {
+    path: "/invite/:token",
+    element: <InvitePage />,
+  },
+  {
+    element: <AuthGate />,
+    children: [
+      {
+        path: "/",
+        element: <LobbyPage />,
+      },
+      {
+        path: "/scripts/:scriptId",
+        element: <ScriptDetailPage />,
+      },
+      {
+        path: "/rooms/:roomId",
+        element: <RoomPage />,
+      },
+      {
+        path: "/games/:gameId",
+        element: <GamePage />,
+      },
+      {
+        path: "/me/history",
+        element: <HistoryPage />,
+      },
+      {
+        path: "/me/history/:gameId",
+        element: <HistoryDetailPage />,
+      },
+    ],
   },
   {
     path: "*",

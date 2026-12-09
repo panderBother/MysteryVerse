@@ -47,3 +47,8 @@ Thumbs.db
 .local/
 tmp/
 packages/contracts/generated/
+
+# Local task/test artifacts
+.tmp/
+.tmp-write-test.txt
+test-results/

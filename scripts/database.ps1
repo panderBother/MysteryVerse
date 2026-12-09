@@ -7,6 +7,7 @@ param(
         "migrate-up",
         "migrate-status",
         "migrate-down",
+        "seed",
         "test"
     )]
     [string]$Command = "generate",
@@ -138,6 +139,12 @@ switch ($Command) {
     "migrate-up" { Invoke-Migrate -MigrationCommand "up" }
     "migrate-status" { Invoke-Migrate -MigrationCommand "status" }
     "migrate-down" { Invoke-Migrate -MigrationCommand "down" }
+    "seed" {
+        Invoke-Native -FilePath "go" -ArgumentList @(
+            "run",
+            "./cmd/db-seed"
+        )
+    }
     "test" {
         foreach ($name in @("MYSQL_TEST_DSN", "MYSQL_MIGRATION_TEST_DSN")) {
             if (-not [Environment]::GetEnvironmentVariable($name, "Process")) {
@@ -152,6 +159,7 @@ switch ($Command) {
             "./internal/identity",
             "./internal/room",
             "./internal/script",
+            "./internal/seed",
             "./internal/game/...",
             "-count=1",
             "-v"

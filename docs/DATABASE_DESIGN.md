@@ -15,6 +15,10 @@
 > 负责权威写入保护。首版 Checkpoint 加密正文使用 MySQL Blob；DQ-21 相关表由
 > `00009_ai_runtime_persistence.sql` 创建。
 
+> **2026-12-01 DQ-23 批准补充**：Rematch 不复用旧 GameSession，而是创建新的
+> `game_rooms`；`rematch_of_game_id` 记录来源局。该字段及外键由
+> `00010_game_rematch.sql` 添加。
+
 ---
 
 ## 0. 设计结论与 TECH_DESIGN 修正建议
@@ -618,7 +622,7 @@ erDiagram
 | `title` | `VARCHAR(160)` | `IX(title)` | 内容标题 |
 | `summary` | `VARCHAR(1000)` | `NULL` | 无剧透简介 |
 | `game_type` | `VARCHAR(24)` | `CK`，`IX` | `script_murder`、`werewolf`、`rpg` |
-| `source_kind` | `VARCHAR(24)` |  | `official`、`original`、`licensed`、`private_trial` |
+| `source_kind` | `VARCHAR(24)` |  | `official`、`original`、`licensed`、`private_trial`、`system_seed` |
 | `rights_type` | `VARCHAR(24)` |  | `original`、`authorized`、`public_domain`、`private_only` |
 | `status` | `VARCHAR(24)` | `CK`，`IX` | `draft`、`validating`、`review`、`published`、`unlisted`、`soft_deleted` |
 | `cover_asset_uri` | `VARCHAR(1024)` | `NULL` | 封面对象 |
@@ -1029,6 +1033,7 @@ Task 7 迁移 `00008_script_content_management.sql` 在不改变既有权威模�
 | `started_at` | `DATETIME(3)` | `NULL` | 开局时间 |
 | `closed_at` | `DATETIME(3)` | `NULL` | 关闭时间 |
 | `expires_at` | `DATETIME(3)` | `NULL`，`IX` | 等待房间过期 |
+| `rematch_of_game_id` | `CHAR(26)` | `FK game_sessions.id`，`NULL`，`IX` | Rematch 来源 GameSession |
 | `row_version` | `INT UNSIGNED` | `DEFAULT 1` | 房间并发控制 |
 
 `mode_config_json` 示例：
@@ -3139,6 +3144,8 @@ CREATE TABLE mv_core.game_rooms (
   started_at DATETIME(3) NULL,
   closed_at DATETIME(3) NULL,
   expires_at DATETIME(3) NULL,
+  -- FK is added by migration 00010 after game_sessions exists.
+  rematch_of_game_id CHAR(26) CHARACTER SET ascii COLLATE ascii_bin NULL,
   row_version INT UNSIGNED NOT NULL DEFAULT 1,
   created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3)
@@ -3147,6 +3154,7 @@ CREATE TABLE mv_core.game_rooms (
   UNIQUE KEY uk_game_rooms_code (room_code_hash),
   KEY idx_game_rooms_lobby (visibility, game_type, status, expires_at),
   KEY idx_game_rooms_host (host_user_id, status),
+  KEY idx_game_rooms_rematch_source (rematch_of_game_id),
   CONSTRAINT fk_game_rooms_host
     FOREIGN KEY (host_user_id) REFERENCES mv_core.users(id),
   CONSTRAINT fk_game_rooms_script_version

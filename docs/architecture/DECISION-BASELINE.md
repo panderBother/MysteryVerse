@@ -136,7 +136,8 @@ AI Runtime 新未决项：
 | DQ-19 | mTLS、请求签名、nonce 存储和密钥轮换 | Approved / Implemented / Test-Verified；生产基础设施 Not Verified | Go/Python 内部通信基础已落地；真实 CA/KMS/Redis 多实例待部署验证 |
 | DQ-20 | MCP Server 信任、工具发现和审计 | Proposed | 外部工具接入 |
 | DQ-21 | Run/Checkpoint 存储、恢复与保留 | Approved / Implemented / Hosted CI Verified；Production Not Verified | 最终 CI Run `45968540075`：Integration 4 tests、Multi-Worker、Recovery/Cleanup、Backup/Restore 全部通过 |
-| DQ-22 | 真实供应商、数据边界、预算和降级政策 | Proposed | 真实模型上线 |
+| DQ-22 | 真实供应商、数据边界、预算和降级政策 | Proposed；Owner Approval Review Complete；19 项 PENDING；Awaiting Owner Approval | 真实模型上线 |
+| DQ-23 | Game Rematch 创建同剧本版本新 Room | Approved / Implemented；MySQL Integration NOT VERIFIED | Rematch 业务与 API |
 
 详细候选方案、依赖图和验收要求：
 
@@ -146,11 +147,23 @@ AI Runtime 新未决项：
 - `docs/architecture/task-11-approval-blockers.md`
 - `docs/architecture/contracts-registry.md`
 - `docs/architecture/task-11-report.md`
+- `docs/architecture/decisions/DQ-22-APPROVAL-REVIEW.md`
+- `docs/architecture/decisions/DQ-22-IMPLEMENTATION-ROADMAP.md`
+- `docs/architecture/decisions/DQ-23-GAME-REMATCH.md`
 
 ## 6. 当前可执行与不可执行范围
 
 可以开始：
 
+- Playable MVP-first 的本地启动、Web 登录/大厅/等待房、REST 游戏投影、确定性
+  Script Murder 候选流程和前端基础游戏工作区。
+- `PLAY-001` 已将现有用户、房间和 Game Runtime API 接到 Web；阶段推进使用候选
+  `advance-phase`，不因此冻结 ADR-004/ADR-005。
+- `PLAY-002/PLAY-003` 的 `system_seed` Demo Script、`db-seed`、
+  Migration/API/Web Compose 编排和 MySQL readiness；Docker 实际运行仍是独立
+  验证门禁。
+- `PLAY-004` 的 Game Leave、局内房主自动转移、ResultReady 和等待房房主管理 UI
+  可作为可玩 MVP 候选实现；Restart/Rematch 语义仍待负责人确认。
 - `P0-INF-001` Monorepo 与工程目录。
 - 26 字符 ULID、PRD 路径和 P1 异步增强相关基础设施约束。
 - DQ-18 正式 Schema Registry、兼容性检查、Active 绑定和生成流水线。

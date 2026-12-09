@@ -86,7 +86,7 @@ class InMemoryIdempotencyCache:
 
 def request_hash(payload: object) -> str:
     if hasattr(payload, "model_dump"):
-        payload = payload.model_dump(mode="json")  # type: ignore[union-attr]
+        payload = payload.model_dump(mode="json")
     raw = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(raw.encode()).hexdigest()
 

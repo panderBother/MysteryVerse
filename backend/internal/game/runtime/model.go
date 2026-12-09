@@ -218,8 +218,11 @@ type RevealedRole struct {
 }
 
 type LeaveGameResult struct {
-	PlayerID     string `json:"player_id"`
-	Status       string `json:"status"`
-	StateVersion uint64 `json:"state_version"`
-	EventSeq     uint64 `json:"event_seq"`
+	PlayerID      string  `json:"player_id"`
+	Status        string  `json:"status"`
+	RoomStatus    string  `json:"room_status,omitempty"`
+	NewHostUserID *string `json:"new_host_user_id,omitempty"`
+	StateVersion  uint64  `json:"state_version"`
+	EventSeq      uint64  `json:"event_seq"`
+	Replay        bool    `json:"-"`
 }

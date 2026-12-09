@@ -338,15 +338,16 @@ func (s *Service) PlayerExit(
 	ctx context.Context,
 	actorUserID string,
 	gameID string,
+	idempotencyKey string,
 ) (LeaveGameResult, error) {
+	if idempotencyKey == "" {
+		return LeaveGameResult{}, validationError("Idempotency-Key is required")
+	}
 	var result LeaveGameResult
 	err := s.repo.WithTransaction(ctx, func(ctx context.Context, tx storage.Repository) error {
 		session, err := tx.GetGameSessionForUpdate(ctx, gameID)
 		if err != nil {
 			return mapGameStorageError(err)
-		}
-		if session.Status == "completed" || session.Status == "aborted" {
-			return apperror.New("GAME_ALREADY_ENDED", "The game has already ended.", false, nil)
 		}
 		player, err := tx.GetGamePlayerByUser(ctx, sqlc.GetGamePlayerByUserParams{
 			GameSessionID: gameID,
@@ -354,6 +355,25 @@ func (s *Service) PlayerExit(
 		})
 		if err != nil {
 			return notGamePlayerError()
+		}
+		room, err := tx.GetGameRoom(ctx, session.RoomID)
+		if err != nil {
+			return mapGameStorageError(err)
+		}
+		if player.LeftAt.Valid || session.Status == "completed" || session.Status == "aborted" {
+			result = LeaveGameResult{
+				PlayerID:     player.ID,
+				Status:       session.Status,
+				RoomStatus:   room.Status,
+				StateVersion: session.StateVersion,
+				EventSeq:     session.CurrentEventSeq,
+				Replay:       true,
+			}
+			return nil
+		}
+		roomLeave, err := s.roomPort.LeaveGame(ctx, tx, session.RoomID, actorUserID, s.now().UTC())
+		if err != nil {
+			return err
 		}
 		if _, err := tx.GetGameStateForUpdate(ctx, gameID); err != nil {
 			return mapGameStorageError(err)
@@ -464,12 +484,21 @@ func (s *Service) PlayerExit(
 			}, now); err != nil {
 				return err
 			}
+			if err := s.roomPort.MarkResultReady(ctx, tx, session.RoomID, gameID, now); err != nil {
+				return err
+			}
+		}
+		roomStatus := roomLeave.RoomStatus
+		if active == 0 {
+			roomStatus = "result_ready"
 		}
 		result = LeaveGameResult{
-			PlayerID:     player.ID,
-			Status:       status,
-			StateVersion: newVersion,
-			EventSeq:     seq,
+			PlayerID:      player.ID,
+			Status:        status,
+			RoomStatus:    roomStatus,
+			NewHostUserID: roomLeave.NewHostUserID,
+			StateVersion:  newVersion,
+			EventSeq:      seq,
 		}
 		return nil
 	})
@@ -602,12 +631,18 @@ func (s *Service) tickGame(ctx context.Context, gameID string) error {
 			}); err != nil {
 				return mapGameStorageError(err)
 			}
+			if err := s.roomPort.MarkResultReady(ctx, tx, session.RoomID, gameID, now); err != nil {
+				return err
+			}
 		} else if decision.State.Status == domain.StatusAborted {
 			if err := s.createResult(ctx, tx, gameID, newVersion, seq, domain.EndResult{
 				ResultCode: decision.State.ResultCode,
 				WinnerTeam: "none",
 				Summary:    decision.State.SettlementSummary,
 			}, now); err != nil {
+				return err
+			}
+			if err := s.roomPort.MarkResultReady(ctx, tx, session.RoomID, gameID, now); err != nil {
 				return err
 			}
 		} else if decision.State.PhaseDeadlineAt != nil {

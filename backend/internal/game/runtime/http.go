@@ -41,6 +41,8 @@ func (h *Handler) RegisterRoutes(r chi.Router, auth *identity.Handler) {
 			writes.Post("/api/v1/games/{game_id}/murder/reading-complete", h.readingComplete)
 			writes.Post("/api/v1/games/{game_id}/murder/searches", h.search)
 			writes.Post("/api/v1/games/{game_id}/murder/votes", h.vote)
+			writes.Post("/api/v1/games/{game_id}/advance-phase", h.advancePhase)
+			writes.Post("/api/v1/games/{game_id}/leave", h.leaveGame)
 			writes.Post("/api/v1/games/{game_id}/pause", h.pause)
 			writes.Post("/api/v1/games/{game_id}/resume", h.resume)
 		})
@@ -154,6 +156,50 @@ func (h *Handler) readingComplete(w http.ResponseWriter, r *http.Request) {
 		session.UserID,
 		chi.URLParam(r, "game_id"),
 		input.ExpectedVersion,
+		idempotencyKey(r),
+	)
+	if err != nil {
+		httpjson.WriteError(w, r, err)
+		return
+	}
+	httpjson.WriteSuccess(w, r, http.StatusOK, result, result.Replay)
+}
+
+func (h *Handler) advancePhase(w http.ResponseWriter, r *http.Request) {
+	session, ok := identity.SessionFromContext(r.Context())
+	if !ok {
+		httpjson.WriteError(w, r, authRequired())
+		return
+	}
+	var input expectedVersionInput
+	if err := httpjson.DecodeJSON(w, r, &input); err != nil {
+		httpjson.WriteError(w, r, err)
+		return
+	}
+	result, err := h.service.AdvancePhase(
+		r.Context(),
+		session.UserID,
+		chi.URLParam(r, "game_id"),
+		input.ExpectedVersion,
+		idempotencyKey(r),
+	)
+	if err != nil {
+		httpjson.WriteError(w, r, err)
+		return
+	}
+	httpjson.WriteSuccess(w, r, http.StatusOK, result, result.Replay)
+}
+
+func (h *Handler) leaveGame(w http.ResponseWriter, r *http.Request) {
+	session, ok := identity.SessionFromContext(r.Context())
+	if !ok {
+		httpjson.WriteError(w, r, authRequired())
+		return
+	}
+	result, err := h.service.PlayerExit(
+		r.Context(),
+		session.UserID,
+		chi.URLParam(r, "game_id"),
 		idempotencyKey(r),
 	)
 	if err != nil {

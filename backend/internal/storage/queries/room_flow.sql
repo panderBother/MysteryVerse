@@ -218,3 +218,43 @@ WHERE status = 'waiting'
   AND expires_at <= ?
 ORDER BY expires_at
 LIMIT ?;
+-- name: GetInvitationByID :one
+SELECT *
+FROM invitation_tokens
+WHERE id = ?;
+
+-- name: GetInvitationForResolve :one
+SELECT
+    i.id AS invitation_id,
+    i.expires_at AS invitation_expires_at,
+    i.revoked_at,
+    i.use_count,
+    i.max_uses,
+    i.invitee_rule_json,
+    r.id AS resolved_room_id,
+    r.game_type,
+    r.title AS room_title,
+    r.visibility,
+    r.password_hash,
+    r.capacity_min,
+    r.capacity_max,
+    r.status AS room_status,
+    r.expires_at AS room_expires_at,
+    s.title AS script_title,
+    (
+        SELECT COUNT(*)
+        FROM room_members rm
+        WHERE rm.room_id = r.id AND rm.left_at IS NULL
+    ) AS active_members
+FROM invitation_tokens i
+JOIN game_rooms r ON r.id = i.room_id
+JOIN script_versions sv ON sv.id = r.script_version_id
+JOIN scripts s ON s.id = sv.script_id
+WHERE i.token_hash = ?;
+
+-- name: RevokeActiveRoomInvitations :execrows
+UPDATE invitation_tokens
+SET revoked_at = ?,
+    updated_at = CURRENT_TIMESTAMP(3)
+WHERE room_id = ?
+  AND revoked_at IS NULL;

@@ -3265,7 +3265,153 @@
         }
       }
     },
-    "RoomReadyRequest": {
+    "InvitationCreateRequest": {
+      "title": "InvitationCreateRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_uses": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        },
+        "expires_in_seconds": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 604800
+        },
+        "invitee_user_ids": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Ulid"
+          },
+          "minItems": 1,
+          "maxItems": 100
+        }
+      }
+    },
+    "InvitationCreateResponse": {
+      "title": "InvitationCreateResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "invitation_token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "share_url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "expires_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "max_uses": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "required": [
+        "invitation_token",
+        "share_url",
+        "expires_at",
+        "max_uses"
+      ]
+    },
+    "InvitationResolveRequest": {
+      "title": "InvitationResolveRequest",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "invitation_token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      },
+      "required": [
+        "invitation_token"
+      ]
+    },
+    "InvitationResolveResponse": {
+      "title": "InvitationResolveResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "room_id": {
+          "$ref": "#/$defs/Ulid"
+        },
+        "room_title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "game_type": {
+          "$ref": "#/$defs/GameType"
+        },
+        "script_title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "room_status": {
+          "$ref": "#/$defs/RoomStatus"
+        },
+        "player_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "capacity": {
+          "$ref": "#/$defs/RoomCapacity"
+        },
+        "requires_login": {
+          "type": "boolean"
+        },
+        "requires_password": {
+          "type": "boolean"
+        },
+        "joinable": {
+          "type": "boolean"
+        },
+        "expires_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "room_id",
+        "room_title",
+        "game_type",
+        "script_title",
+        "room_status",
+        "player_count",
+        "capacity",
+        "requires_login",
+        "requires_password",
+        "joinable",
+        "expires_at"
+      ]
+    },
+    "InvitationRevokeResponse": {
+      "title": "InvitationRevokeResponse",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "revoked_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "room_id": {
+          "$ref": "#/$defs/Ulid"
+        }
+      },
+      "required": [
+        "revoked_count",
+        "room_id"
+      ]
+    },    "RoomReadyRequest": {
       "title": "RoomReadyRequest",
       "type": "object",
       "additionalProperties": false,

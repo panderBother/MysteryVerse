@@ -12,6 +12,7 @@
   },
   "packageManager": "npm@11.8.0",
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "json-schema-to-typescript": "16.0.0"
@@ -23,6 +24,7 @@
     "lint:web": "npm --workspace @mysteryverse/web run lint",
     "typecheck:web": "npm --workspace @mysteryverse/web run typecheck",
     "format:web": "npm --workspace @mysteryverse/web run format",
-    "format:check:web": "npm --workspace @mysteryverse/web run format:check"
+    "format:check:web": "npm --workspace @mysteryverse/web run format:check",
+    "test:e2e": "playwright test"
   }
 }
