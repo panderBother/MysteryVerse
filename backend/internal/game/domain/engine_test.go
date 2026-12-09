@@ -329,6 +329,14 @@ func testConfig() ScriptConfig {
 				PublicText:      "A clue",
 				VisibilityScope: "public",
 			},
+			{
+				ID:              "clue2",
+				Key:             "clue_2",
+				Title:           "Second clue",
+				ClueType:        "physical",
+				PublicText:      "Another clue",
+				VisibilityScope: "public",
+			},
 		},
 		SearchPoints: []SearchPoint{
 			{
@@ -339,11 +347,25 @@ func testConfig() ScriptConfig {
 				ConflictPolicy: "first_wins",
 				MaxSearches:    1,
 			},
+			{
+				ID:             "point2",
+				Key:            "point_2",
+				PhaseKey:       "search",
+				Title:          "Second point",
+				ConflictPolicy: "first_wins",
+				MaxSearches:    1,
+			},
 		},
 		PointClues: []SearchPointClue{
 			{
 				SearchPointID: "point1",
 				ClueID:        "clue1",
+				Weight:        1,
+				IsDefault:     true,
+			},
+			{
+				SearchPointID: "point2",
+				ClueID:        "clue2",
 				Weight:        1,
 				IsDefault:     true,
 			},
@@ -369,5 +391,52 @@ func testRunningState() RuntimeState {
 			{ID: "r2", PlayerID: "p2", CharacterID: "c2", CharacterKey: "char_victim", FactionKey: "civilian"},
 		},
 		SearchPointUses: make(map[string]int),
+	}
+}
+
+func TestSearchAutoAdvancesAfterAllPlayerQuotasExhausted(t *testing.T) {
+	engine := testEngine(t)
+	config := testConfig()
+	state := testRunningState()
+	now := time.Now().UTC()
+	state.PhaseIndex = 2
+	state.PhaseKey = "search"
+	state.PhaseRoundKey = "search"
+	state.PhaseStartedAt = now
+
+	first, err := engine.Apply(state, config, Actor{PlayerID: "p1", RoleID: "r1"}, Action{
+		Type: ActionSearch,
+		Payload: map[string]any{
+			"search_point_id": "point1",
+		},
+	}, now)
+	if err != nil {
+		t.Fatalf("first Search() error = %v", err)
+	}
+	if first.ResultCode != "search_succeeded" || first.State.PhaseKey != "search" {
+		t.Fatalf("first search = %#v", first)
+	}
+
+	second, err := engine.Apply(first.State, config, Actor{PlayerID: "p2", RoleID: "r2"}, Action{
+		Type: ActionSearch,
+		Payload: map[string]any{
+			"search_point_id": "point2",
+		},
+	}, now)
+	if err != nil {
+		t.Fatalf("second Search() error = %v", err)
+	}
+	if second.ResultCode != "search_phase_completed" {
+		t.Fatalf("result code = %q, want search_phase_completed", second.ResultCode)
+	}
+	if second.State.PhaseKey != "vote" || second.State.PhaseIndex != 3 {
+		t.Fatalf("phase = %q/%d, want vote/3", second.State.PhaseKey, second.State.PhaseIndex)
+	}
+	if second.State.SearchPointUses["quota:p1:search"] != 1 ||
+		second.State.SearchPointUses["quota:p2:search"] != 1 {
+		t.Fatalf("search quotas = %#v", second.State.SearchPointUses)
+	}
+	if len(second.State.FoundClues) != 2 {
+		t.Fatalf("FoundClues = %d, want 2", len(second.State.FoundClues))
 	}
 }

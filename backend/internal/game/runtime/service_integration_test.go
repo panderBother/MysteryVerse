@@ -196,7 +196,7 @@ func TestGameEngineLifecycleRolesSearchPauseVoteAndSettlement(t *testing.T) {
 		t.Fatalf("AdvancePhase(opening) error = %v", err)
 	}
 	searchPoints, err := gameService.SearchPoints(ctx, hostID, started.GameID)
-	if err != nil || len(searchPoints.SearchPoints) != 1 {
+	if err != nil || len(searchPoints.SearchPoints) != 2 {
 		t.Fatalf("SearchPoints() = %#v, %v", searchPoints, err)
 	}
 
@@ -258,28 +258,42 @@ func TestGameEngineLifecycleRolesSearchPauseVoteAndSettlement(t *testing.T) {
 			loserProjection.StateVersion,
 		)
 	}
+
+	if searchPoints.SearchPoints[0].PointID == searchPoints.SearchPoints[1].PointID {
+		t.Fatal("demo search points are duplicated")
+	}
+	loserSearchPoint := searchPoints.SearchPoints[1].PointID
+	retry, err := gameService.Search(ctx, loser.userID, started.GameID, gameruntime.SearchInput{
+		SearchPointID:   loserSearchPoint,
+		ExpectedVersion: loserProjection.StateVersion,
+	}, loser.key)
+	if err != nil || retry.ResultCode != "search_phase_completed" {
+		t.Fatalf("Search(independent point) = %#v, %v", retry, err)
+	}
+	retryProjection, err := gameService.Projection(ctx, loser.userID, started.GameID)
+	if err != nil || retryProjection.Phase.Key != "vote" {
+		t.Fatalf("phase after both quotas = %#v, %v", retryProjection, err)
+	}
+
 	winnerClues, err := gameService.Clues(ctx, winner.userID, started.GameID)
 	if err != nil || len(winnerClues) != 1 {
 		t.Fatalf("Clues(winner) = %#v, %v", winnerClues, err)
 	}
 	loserClues, err := gameService.Clues(ctx, loser.userID, started.GameID)
-	if err != nil || len(loserClues) != 0 {
+	if err != nil || len(loserClues) != 1 {
 		t.Fatalf("Clues(loser) = %#v, %v", loserClues, err)
 	}
 
-	postSearch, err := gameService.Projection(ctx, hostID, started.GameID)
-	if err != nil {
-		t.Fatalf("Projection(post search) error = %v", err)
+	voteStart, err := gameService.Projection(ctx, hostID, started.GameID)
+	if err != nil || voteStart.Phase.Key != "vote" {
+		t.Fatalf("Projection(vote) = %#v, %v", voteStart, err)
 	}
-	voteStart, err := gameService.AdvancePhase(
-		ctx,
-		hostID,
-		started.GameID,
-		postSearch.StateVersion,
-		gameKey(),
-	)
-	if err != nil {
-		t.Fatalf("AdvancePhase(search) error = %v", err)
+	if voteStart.StateVersion != retryProjection.StateVersion {
+		t.Fatalf(
+			"player projections diverged: host=%d player=%d",
+			voteStart.StateVersion,
+			retryProjection.StateVersion,
+		)
 	}
 	culpritPlayerID := culpritPlayer(t, hostRole, playerRole)
 

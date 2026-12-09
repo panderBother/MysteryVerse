@@ -1552,3 +1552,30 @@ DQ-19 已落地：
 
 阻塞审计见
 [`task-11-approval-blockers.md`](./architecture/task-11-approval-blockers.md)。
+
+---
+
+## 18. PLAY-012 双人独立搜证记录
+
+PLAY-012 将 Demo 剧本扩展为两个独立 SearchPoint，并在真实 MySQL/API/Web
+双浏览器闭环中完成验证。该变更没有修改 DQ、ADR、Proposed 契约或 Realtime
+实现边界。
+
+### 18.1 审查结论
+
+- Search 阶段状态推进仍由 Go Runtime 的 `allSearchQuotasExhausted` 判定。
+- 两名玩家各自消耗配额后，Search 自动进入 Vote，前端只是反映权威状态。
+- 两个 SearchPoint 分别独占一个私密线索；Go Viewer 继续限制 discovered clues
+  只给 claimant。
+- 同一 SearchPoint 的重复争抢仍受 `first_wins` 和 clue claim 约束，不会造成
+  重复 clue 或非法状态。
+- 旧版 Demo Seed 不会自动升级；Seed 保留“不覆盖用户修改”的保护策略，需要按
+  维护流程清理后重播。
+
+### 18.2 Realtime 待决边界
+
+- ADR-002/004/005/006 仍为 Proposed，不能据此冻结 WS Envelope、event stream、
+  `event_seq`、state version 或聊天协议。
+- `docs/PLAY-012-REALTIME-PLAN.md` 只记录批准后的顺序与测试门禁，不构成本轮
+  Realtime 实现验收。
+- 当前 REST Projection / 轮询继续作为可验证状态同步机制。

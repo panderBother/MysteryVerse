@@ -185,6 +185,39 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
   Backup/Restore `status=verified`。
 - **证据**：`docs/architecture/task-15-first-ci-execution.md`。
 
+- `PLAY-012`：双人独立搜证 + Realtime 路线。
+  - **状态**：`DONE`
+  - **Decision**：无新增 DQ/ADR；不实现 WebSocket，不冻结 Proposed 契约。
+  - **实际变更**：
+    `backend/internal/seed/spec.go`、
+    `backend/internal/seed/seeder.go`、
+    `backend/internal/seed/spec_test.go`、
+    `backend/internal/seed/seeder_integration_test.go`、
+    `backend/internal/game/domain/engine_test.go`、
+    `backend/internal/game/runtime/service_integration_test.go`、
+    `tests/e2e/game-lifecycle.e2e.spec.ts`、
+    `docs/PLAY-012-REALTIME-PLAN.md`、
+    `docs/TASKS.md`、`docs/PLAYABLE_MVP_STATUS.md`、`docs/DESIGN_REVIEW.md`。
+  - **SearchPoint 扩展**：Demo 剧本现在有 2 clues、2 search points 和 2
+    point-clue mappings。`船长室抽屉` 与 `码头记录柜` 各绑定一个私密线索。
+  - **Runtime 语义**：两人各自使用不同 SearchPoint 后，两个 `quota:*:search`
+    均为 1，`allSearchQuotasExhausted` 自动推进到 vote；重复争抢同一 point 仍
+    只有一人成功。集成测试覆盖 winner/loser retry、双方各 1 clue 和最终一致
+    phase。
+  - **E2E 扩展**：A 搜查 `船长室抽屉`，B 搜查 `码头记录柜`；B 搜查后双方进入
+    `最终投票`。真实双 Browser Context、MySQL、Go API 和 Web Dev Server 验证。
+  - **Realtime 路线**：`docs/PLAY-012-REALTIME-PLAN.md` 只记录 ADR-002/004/
+    005/006 批准后的分阶段路线，不实现实时协议。
+  - **测试命令**：`go build ./...`、`go vet ./...`、`go test ./... -count=1`、
+    `.\scripts\database.ps1 check`、`.\scripts\contracts.ps1 check`、Web
+    `npm run test:run / lint / typecheck / format:check / build`、
+    `npx playwright test --reporter=line`。
+  - **测试结果**：全部 PASS。Playwright 8/8 passed（约 1.2 分钟）。
+  - **验收证据**：双浏览器均获得独立线索；双方 search quota 0/1；Search 阶段
+    自动进入 vote；历史/结算/Rematch 继续通过。真实 MySQL
+    `mysteryverse_e2e` 完成迁移重建和 Seed。
+  - **剩余风险**：旧版 Demo Seed 的既有数据库不会自动升级；必须按 Seed 保护
+    策略清理并重播。Docker/Compose、Realtime、生产部署仍不在本轮验证范围。
 可以先行：
 
 - P0-INF-001 及无 Proposed 语义的工程骨架。

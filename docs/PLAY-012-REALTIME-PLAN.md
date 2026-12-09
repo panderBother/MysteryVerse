@@ -1,0 +1,65 @@
+# PLAY-012 计划：双人独立搜证闭环与实时能力路线
+
+> 日期：2026-12-09
+> 状态：执行中
+> 边界：不改变 ADR / DQ 状态，不冻结 Proposed 契约，不实现 WebSocket。
+
+## 1. 目标
+
+1. 将 Demo 剧本从“一个全局可耗尽 SearchPoint”扩充为至少两个 SearchPoint。
+2. 两名玩家在 Search 阶段各自独立搜证，并验证每人搜证配额。
+3. 两人配额耗尽后，由 Go Game Runtime 自动推进 Search 阶段。
+4. 在真实 MySQL、真实 Go API 和两个独立 Browser Context 的 E2E 中验证闭环。
+5. 输出 Realtime 能力后续路线，但不实现未经批准的实时协议。
+
+## 2. SearchPoint 增强执行计划
+
+| 步骤 | 内容 | 状态 |
+| --- | --- | --- |
+| A1 | 新增第二个固定 Demo Clue 和 SearchPoint ID，保持幂等 Seed 固定 ULID 规范 | 计划 |
+| A2 | Seed 中写入 2 clues、2 search points、2 point-clue mappings，且一个 point 对应一个 clue | 计划 |
+| A3 | `validateExistingDemo` 期望计数更新为 2 / 2 / 2；已有旧 Seed 不覆盖，需重建或由维护流程清理后重播 | 计划 |
+| A4 | 更新 Seed 单元/集成测试和 Game Runtime 集成测试，覆盖两个玩家分别搜不同 point | 计划 |
+| A5 | 更新双浏览器 E2E：A 搜 point 1，B 搜 point 2，双方剩余配额为 0，Search 自动进入 Vote | 计划 |
+| A6 | 重置本地 `mysteryverse_e2e` Demo Seed 后完成真实 API / 浏览器验证 | 计划 |
+| A7 | 执行 Go、Database、SQLC、Contracts、Web 和 Playwright 质量门禁 | 计划 |
+
+### 设计约束
+
+- 每名玩家仍保持 `default_search_quota = 1`。
+- `allSearchQuotasExhausted` 只在所有 active 玩家配额耗尽后推进。
+- 每个新 SearchPoint 维持 `first_wins` 和 `max_searches = 1`，确保单人独占线索。
+- 私密线索仍只通过 Go Viewer 投影给发现者，不把对方线索暴露给另一玩家。
+- 不新增数据库 Migration；Demo Seed 是应用级幂等数据，不是 schema 变更。
+- 已存在旧版 Seed 的数据库不会自动改写；必须通过测试清理 / 维护重建来避免覆盖用户数据。
+
+## 3. Realtime 能力路线（仅计划）
+
+### 3.1 当前状态
+
+- 状态同步已经由 REST Projection 和前端轮询验证。
+- WebSocket / SSE 正式协议仍受 Proposed ADR 阻塞：
+  - ADR-002 WebSocket。
+  - ADR-004 Event / State 版本语义。
+  - ADR-005 暂停 / 恢复。
+  - ADR-006 等待房聊天。
+- 当前不实现第二套实时状态管理，也不宣称 Exactly-once。
+
+### 3.2 解阻顺序
+
+| 阶段 | 必要动作 | 门禁 / 输出 |
+| --- | --- | --- |
+| R1 | 负责人确认 ADR-002 / 004 / 005 / 006 范围与字段语义 | 更新 DECISION-BASELINE，状态从 Proposed 到 Accepted |
+| R2 | 在 `packages/contracts` 冻结 WS Envelope、`stream`、`stream_id`、`event_seq`、快照和增量语义 | Contracts check、fixture、生成类型 |
+| R3 | Go Runtime 增加 Redis Pub/Sub 或 Stream 发布适配和授权 Viewer 快照重建 | Go 单测 / Integration；MySQL 仍是权威 |
+| R4 | Web 用“先快照、后增量”替换轮询，并保留 REST fallback | Web Vitest / Playwright 重连测试 |
+| R5 | E2E 覆盖断线重连、乱序去重、状态落后补偿和权限投影 | 双 Browser Context + 真实 MySQL |
+| R6 | 等待房聊天单独按 ADR-006 接入，不与游戏事件流混用 | 独立 contract 和测试 |
+
+### 3.3 明确非目标
+
+- 不让 Python 写入或广播游戏状态。
+- 不让客户端合成事件或最终状态。
+- 不在 ADR 批准前冻结 WS 契约。
+- 不把轮询行为描述为实时完成。
+- 不因 Realtime 增强重构当前 REST API。

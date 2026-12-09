@@ -235,9 +235,13 @@ test("two players complete the demo case lifecycle from room creation to rematch
   await expect(page.getByRole("heading", { name: "雾港搜证" })).toBeVisible();
   await expect(pageB.getByRole("heading", { name: "雾港搜证" })).toBeVisible();
 
-  // Search phase: both players search the same point.
+  // Search phase: each player uses a distinct SearchPoint and its private clue.
   await expect(async () => {
-    await page.getByRole("button", { name: "搜查" }).click();
+    await page
+      .getByRole("article")
+      .filter({ hasText: "船长室抽屉" })
+      .getByRole("button", { name: "搜查" })
+      .click();
     await expect(page.getByText("本阶段剩余搜证次数：0")).toBeVisible({
       timeout: 6_000,
     });
@@ -245,8 +249,8 @@ test("two players complete the demo case lifecycle from room creation to rematch
   await expect(page.getByText("尚未发现你有权查看的线索。")).toBeHidden({
     timeout: 15_000,
   });
-  // The demo case exposes one globally consumable point. Host advances after A's
-  // search; B executes the real reading and vote actions in other phases.
+  // Invalid action leaves the authoritative state version unchanged while A's
+  // consumed quota still leaves B one independent search.
   const versionBeforeInvalid = (
     await getProjection(contextB.request, origin, gameID)
   ).state_version;
@@ -273,12 +277,24 @@ test("two players complete the demo case lifecycle from room creation to rematch
   ).state_version;
   expect(versionAfterInvalid).toBe(versionBeforeInvalid);
 
+  // B searches the other point. Runtime auto-advances only after both players
+  // have exhausted their own quota.
   await expect(async () => {
-    await page.getByRole("button", { name: "进入下一阶段" }).click();
-    await expect(page.getByRole("heading", { name: "最终投票" })).toBeVisible({
+    await pageB
+      .getByRole("article")
+      .filter({ hasText: "码头记录柜" })
+      .getByRole("button", { name: "搜查" })
+      .click();
+    await expect(pageB.getByText("装卸记录残页")).toBeVisible({
       timeout: 6_000,
     });
-  }).toPass({ timeout: 30_000 });
+  }).toPass({ timeout: 45_000 });
+  await expect(pageB.getByText("尚未发现你有权查看的线索。")).toBeHidden({
+    timeout: 15_000,
+  });
+  await expect(page.getByRole("heading", { name: "最终投票" })).toBeVisible({
+    timeout: 15_000,
+  });
   await expect(pageB.getByRole("heading", { name: "最终投票" })).toBeVisible();
 
   // Vote phase: accusation requires an explicit target.
