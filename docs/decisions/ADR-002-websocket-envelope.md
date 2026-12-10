@@ -1,6 +1,8 @@
 # ADR-002：WebSocket Envelope 统一协议
 
-- 状态：Proposed
+- 状态：Accepted
+- 批准日期：2026-12-10
+- 批准证据：负责人授权 Realtime R1 范围与字段语义
 - 日期：2026-11-21
 - 影响范围：Go Realtime、前端 WS reducer、SSE 映射、内部事件、契约生成
 
@@ -16,7 +18,7 @@ interface WebSocketEnvelope<T = unknown> {
   stream_id: string;
   seq: number;
   schema_version: number;
-  game_id?: string;
+  game_id: string | null;
   timestamp: string;
   payload: T;
 }
@@ -91,4 +93,3 @@ interface WebSocketEnvelope<T = unknown> {
 - [事件架构](../architecture/event-architecture.md)
 - `API_DESIGN.md` §8
 - `TECH_DESIGN.md` §11
-

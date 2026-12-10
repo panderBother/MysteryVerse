@@ -1,8 +1,9 @@
 # MysteryVerse 技术决策基线
 
-> 状态：Conditional Baseline
-> 复核日期：2026-11-25
-> 任务：Task 1 设计审查问题收敛与开发基线冻结
+> 状态：Conditional Baseline + Realtime R1 Accepted
+> 复核日期：2026-12-10
+> 任务：Task 1 设计审查问题收敛与开发基线冻结；Realtime R1 范围批准
+> 当前批准：`docs/decisions/ADR-R1-REALTIME-SCOPE.md`
 > 批准规则：只有 `Accepted` 决策可作为强制实现依据；`Proposed` 必须等待负责人确认。
 
 ## 1. Task 0 交付复核
@@ -23,11 +24,11 @@
 | ID | 决策 | 状态 | 依据与原因 | 开发门禁 |
 | --- | --- | --- | --- | --- |
 | ADR-001 | Go 唯一写 Memory，Python 提交 Candidate | Proposed | 原 TECH、DB、TASKS 存在写权冲突；修复未获负责人确认 | 不阻塞剧本杀主闭环；阻塞 Phase 5/NPC/RPG Memory |
-| ADR-002 | 统一 WebSocket Envelope | Proposed | 原 TECH/API 字段与序号语义冲突；新协议需确认 | 阻塞 GATE-WS、实时联调和 `room_chat` |
+| ADR-002 | 统一 WebSocket Envelope | Accepted | Realtime R1 已确认统一 Envelope、stream 和 seq 语义 | GATE-WS 可开始契约冻结；代码实现仍按 R2+ 分批 |
 | ADR-003 | 纯 26 字符 ULID | Accepted | DB/API 已明确 26 字符 ULID；原示例是文档缺陷，已统一 | 所有 Schema、迁移和 DTO 必须遵守 |
-| ADR-004 | `event_seq` 与 `state_version` 分离 | Proposed | 原 DB/API/TECH 对聊天和 DM 的版本语义冲突 | 阻塞事件模型、GATE-GAMESTATE 和相关实时测试 |
-| ADR-005 | 独立暂停/恢复控制命令 | Proposed | 原 API 将 pause/resume 放在 room host-actions | 阻塞游戏控制命令和暂停恢复 E2E |
-| ADR-006 | 等待房聊天进入 MVP | Proposed | PRD 有页面需求，但原 API/DB/WS 未定义；具体隔离方案待确认 | 阻塞 R13/R14、`room_messages` 和 P1-GO-009 |
+| ADR-004 | `event_seq` 与 `state_version` 分离 | Accepted | Realtime R1 已确认权威事件和规则状态双序号语义 | GATE-GAMESTATE 可开始契约冻结；实现仍待 R2+ |
+| ADR-005 | 独立暂停/恢复控制命令 | Accepted | Realtime R1 已确认独立命令、幂等和 state_version 控制 | 游戏控制契约可冻结；实现和 E2E 仍待 R2+ |
+| ADR-006 | 等待房聊天进入 MVP | Accepted | Realtime R1 已确认 `room_chat` 独立流和降级边界 | `room_chat` 契约可冻结；实现和聊天 UI 仍待 R2+ |
 | ADR-007 | 基础运营后台为公开 MVP 门禁 | Proposed | PRD 有后台需求，但内测/公开范围及最小权限方案待确认 | 阻塞公开 MVP，不阻塞私有剧本杀内测 |
 | ADR-008 | PlayerContext 每次重建、不持久化 | Proposed | 原始 PRD 定义 PlayerContext 实体；MVP 临时方案待确认 | 阻塞 AI DM/NPC 上下文实现；不阻塞纯规则引擎 |
 | ADR-009 | 图片与 AI 点评为 P1 异步增强 | Accepted | PRD/TECH 已明确可关闭、可降级；原 TASKS 属依赖倒置缺陷 | P1 可后置，不得阻塞 P0 |
@@ -76,19 +77,19 @@
 | Prompt、Run、Usage、Checkpoint、MemoryCandidate | Python `mv_ai` |
 | 运营、举报、处罚、审计 | Go `mv_core` |
 
-### 4.3 WebSocket 候选规范
+### 4.3 WebSocket 规范
 
 ```text
 event_id, event_type, stream, stream_id, seq,
 schema_version, game_id?, timestamp, payload
 ```
 
-- `stream` 候选值：`system`、`room`、`room_chat`、`game`、`ai_progress`、`ai_stream`。
+- `stream` 值：`system`、`room`、`room_chat`、`game`、`ai_progress`、`ai_stream`。
 - `seq` 作用域为 `stream + stream_id`。
 - 游戏事件必须带 `game_id`；等待房事件不得伪造 `game_id`。
 - 客户端按 `event_id` 去重，按 `seq` 检测缺口。
 
-### 4.4 事件与状态版本候选规范
+### 4.4 事件与状态版本规范
 
 - 所有权威游戏事件递增 `event_seq`。
 - 聊天、DM 和正式叙事只递增 `event_seq`。
@@ -168,14 +169,12 @@ AI Runtime 新未决项：
 - 26 字符 ULID、PRD 路径和 P1 异步增强相关基础设施约束。
 - DQ-18 正式 Schema Registry、兼容性检查、Active 绑定和生成流水线。
 - DQ-19 已实现的 HMAC、Key ID、nonce 抽象、ACL scope、审计与 TLS 客户端配置。
-- Go/Python/Frontend 基础平台的接口抽象，但不得冻结 Proposed 契约。
+- Go/Python/Frontend 基础平台的接口抽象，但不得冻结未批准契约。
+- `ADR-R1-REALTIME-SCOPE.md` 已批准 Realtime 字段与语义，可进入 R2 Contracts
+  冻结；但 R3 实现和 R4 前端同步仍必须按路线单独验收。
 
 必须等待负责人确认：
 
-- WebSocket Envelope、stream 和重连协议。
-- `game_events` 与消息事件的最终版本语义。
-- 暂停/恢复 API。
-- 等待房聊天数据库与 API。
 - 运营后台公开 MVP 范围。
 - PlayerContext 临时重建方案。
 - Memory 权威写入细节。
@@ -193,8 +192,8 @@ AI Runtime 新未决项：
 
 ## 8. 结论
 
-Task 11 后形成新的条件开发基线：ADR 仍为 3 项 Accepted、7 项 Proposed；
+Realtime R1 已于 2026-12-10 接受 ADR-002、ADR-004、ADR-005 和 ADR-006 的
+范围与字段语义；当前强制 ADR 基线为 7 项 Accepted、3 项 Proposed。
 DQ-18/DQ-19 已批准并完成测试级实现验证，DQ-20 至 DQ-22 仍为 Proposed。
-核心闭环的实现方向已清晰，但在 7 项 Proposed 获得负责人确认前，不得将当前候选
-方案当作正式冻结契约，也不得开始依赖这些契约的跨服务或实时联调。
-
+Realtime 可进入 R2 Contracts 冻结，但 R3/R4 实现仍必须按既定路线逐项验收；
+剩余 Proposed 决策未经确认前不得作为冻结契约。

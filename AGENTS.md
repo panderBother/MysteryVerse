@@ -334,16 +334,16 @@ BLOCKED、DEFERRED 或未决契约不得通过假设继续实现。发现新冲�
   代码、测试或真实启动证据。
 - 当前仓库已具备 Monorepo、Contracts、数据库迁移、数据访问平台、用户认证和等待房 REST 业务代码。后续任务不得把这些既有实现视为空仓库并重新生成。
 - 不得仅因设计文档存在就初始化项目；工程初始化必须由明确的 TASKS 任务或用户指令触发。
-- 当前 ADR 状态仍为 3 项 Accepted、7 项 Proposed；DQ-18/DQ-19 已获负责人批准
-  并完成测试级实现，DQ-20 至 DQ-22 仍为 Proposed。只有 Accepted ADR 和已批准
-  DQ 范围形成强制基线。
+- Realtime R1 已批准 ADR-002、ADR-004、ADR-005 和 ADR-006 的范围与字段语义。
+  当前 ADR 状态为 7 项 Accepted、3 项 Proposed；DQ-20 至 DQ-22 仍为 Proposed。
+  只有 Accepted ADR 和已批准 DQ 范围形成强制基线。
 - `GATE-API`、`GATE-WS`、`GATE-GAMESTATE`、`GATE-ADMIN` 只有在契约、生成物、迁移和测试实际存在后才能通过。
 - Proposed 决策获得负责人确认前，依赖它们的实时、事件、后台、Memory 和 AI 上下文任务不得冻结契约。
 - 当前 `docs/TASKS.md` 中 `P1-DB-006`、`P1-DB-007`、`P1-DB-008`、`P1-DB-009`、`P1-GO-009` 等仍受 Proposed ADR 或契约门禁限制；Phase 5、6、7 的多项任务为 `DEFERRED`。执行前必须重新读取实时状态。
 - Task 5 已实现 email + 密码认证和等待房 REST，但没有真实 `room_chat` WebSocket 广播、邀请创建/解析端点和 WebSocket ticket；不得把现有 REST 支持描述为 `GATE-WS` 已通过。
 - Task 6 已实现候选 Go 游戏引擎、R09、G01/G02/G06、G09/G10、M01-M05、M07/M08、
-  原子开局、角色/线索权限、投票和结算；ADR-004/ADR-005 仍为 Proposed，
-  因此不得把当前事件版本、暂停恢复或实时游戏协议描述为已冻结。
+  原子开局、角色/线索权限、投票和结算；ADR-004/ADR-005 的语义已由 Realtime R1
+  批准，可冻结契约，但实时协议与控制命令实现仍按 R3/R4 单独验收。
 - Task 7 已实现剧本 Draft、结构化对象 CRUD、版本深拷贝、ScriptValidator、
   私有/邀请发布、下架和只读发布版本 Loader。章节/结局/资产/发布记录有最小数据承载；
   但这些结构补充不批准条件 DSL、投票策略、ViewerManifest 或 SecretPayload AAD。

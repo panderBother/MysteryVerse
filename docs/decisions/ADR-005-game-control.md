@@ -1,6 +1,8 @@
 # ADR-005：游戏暂停与恢复
 
-- 状态：Proposed
+- 状态：Accepted
+- 批准日期：2026-12-10
+- 批准证据：负责人授权 Realtime R1 范围与字段语义
 - 日期：2026-11-21
 - 影响范围：API、Game Runtime、Timer、状态机、WebSocket、审计
 
@@ -64,4 +66,3 @@ Idempotency-Key: <unique-key>
 - [事件架构](../architecture/event-architecture.md)
 - `API_DESIGN.md` §5、R10
 - `DATABASE_DESIGN.md` §12.11
-

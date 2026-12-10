@@ -1,6 +1,8 @@
 # ADR-004：Game Event 与 State Version 分离
 
-- 状态：Proposed
+- 状态：Accepted
+- 批准日期：2026-12-10
+- 批准证据：负责人授权 Realtime R1 范围与字段语义
 - 日期：2026-11-21
 - 影响范围：Game Runtime、事件投影、聊天、DM、重连、回放、数据库事务
 
@@ -82,4 +84,3 @@
 - [游戏 API](../api/game-api.md)
 - `TECH_DESIGN.md` §6
 - `DATABASE_DESIGN.md` §12
-

@@ -1,6 +1,8 @@
 # ADR-006：等待房聊天
 
-- 状态：Proposed
+- 状态：Accepted
+- 批准日期：2026-12-10
+- 批准证据：负责人授权 Realtime R1 范围与字段语义
 - 日期：2026-11-21
 - 影响范围：房间 API、房间数据库、WebSocket、UI、内容审核
 
@@ -62,4 +64,3 @@ POST /api/v1/rooms/{room_id}/messages
 - [Schema 设计](../database/schema-design.md)
 - `API_DESIGN.md` §5
 - `UI_DESIGN.md` §5.9
-
