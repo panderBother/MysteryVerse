@@ -852,6 +852,12 @@ type EventID string
 
 type FactID string
 
+// Pause or resume a game with optimistic concurrency control.
+type GameControlRequest struct {
+	// ExpectedVersion corresponds to the JSON schema field "expected_version".
+	ExpectedVersion int `json:"expected_version"`
+}
+
 type GameCreated struct {
 	// EventID corresponds to the JSON schema field "event_id".
 	EventID EventID `json:"event_id"`

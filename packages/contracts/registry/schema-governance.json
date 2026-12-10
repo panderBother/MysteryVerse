@@ -35,9 +35,9 @@
     "missing_version": "fail_closed",
     "unknown_version": "fail_closed",
     "migration": "explicit_reader_migration_only",
-    "game_event_freeze": "blocked_by_ADR-004",
+    "game_event_freeze": "unblocked_by_ADR-004",
     "memory_freeze": "blocked_by_ADR-001",
-    "websocket_freeze": "blocked_by_ADR-002"
+    "websocket_freeze": "unblocked_by_ADR-002"
   },
   "default_compatibility": "backward",
   "experimental_compatibility": "none",

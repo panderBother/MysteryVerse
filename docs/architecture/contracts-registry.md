@@ -97,12 +97,15 @@ packages/contracts/compatibility/schema-baseline-v1.json
 - 历史迁移需要显式 Reader Migration，不允许静默丢弃字段。
 - 被历史事件或 Run 引用的 Schema 不得删除。
 - Retired Schema 仍可只读用于历史 Replay 和审计。
-- 游戏事件、Memory 和 WebSocket 的冻结分别继续受 ADR-004、ADR-001、ADR-002
-  阻塞；本 Registry 不解除这些门禁。
+- Realtime R2 已冻结 ADR-002/004/005/006 对应的 WebSocket、GameEvent、
+  GameControl、RoomMessage 契约。Memory 仍受 ADR-001 阻塞；GATE-WS 只表示
+  协议契约解锁，仍要求服务器、快照补偿、扇出和前端实现通过验收。
+- 完整游戏事件 payload 目录不因本次冻结；未列出的 payload 继续保持
+  experimental / proposed。
 
 ## 7. Runtime 绑定
 
-当前唯一正式 Active 输出绑定为：
+当前唯一正式 Active AI 输出绑定为：
 
 ```text
 demo_result -> DemoAgentOutput@1

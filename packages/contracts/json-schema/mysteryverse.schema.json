@@ -6,7 +6,11 @@
   "x-contract-version": "1.0.0",
   "x-contract-status": "mixed",
   "x-approved-adrs": [
+    "ADR-002",
     "ADR-003",
+    "ADR-004",
+    "ADR-005",
+    "ADR-006",
     "ADR-009",
     "ADR-010"
   ],
@@ -87,7 +91,8 @@
       "type": "string",
       "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$",
       "x-id-type": true,
-      "x-contract-status": "proposed"
+      "x-contract-status": "accepted",
+      "x-decision": "ADR-006"
     },
     "JobID": {
       "title": "JobID",
@@ -535,7 +540,7 @@
         "ai_progress",
         "ai_stream"
       ],
-      "x-contract-status": "proposed",
+      "x-contract-status": "accepted",
       "x-decision": "ADR-002"
     },
     "WebSocketEnvelope": {
@@ -543,7 +548,7 @@
       "description": "Unified server-to-client WebSocket envelope. Game-scoped streams require game_id; non-game streams must omit it.",
       "type": "object",
       "additionalProperties": false,
-      "x-contract-status": "proposed",
+      "x-contract-status": "accepted",
       "x-decision": "ADR-002",
       "properties": {
         "event_id": {
@@ -602,7 +607,7 @@
       "title": "GameEvent",
       "type": "object",
       "additionalProperties": false,
-      "x-contract-status": "proposed",
+      "x-contract-status": "accepted",
       "x-decision": "ADR-004",
       "properties": {
         "event_id": {
@@ -1090,7 +1095,7 @@
       "title": "GamePaused",
       "type": "object",
       "additionalProperties": false,
-      "x-contract-status": "proposed",
+      "x-contract-status": "accepted",
       "properties": {
         "event_id": {
           "$ref": "#/$defs/EventID"
@@ -1126,13 +1131,14 @@
         "remaining_ms",
         "occurred_at",
         "event_type"
-      ]
+      ],
+      "x-decision": "ADR-005"
     },
     "GameResumed": {
       "title": "GameResumed",
       "type": "object",
       "additionalProperties": false,
-      "x-contract-status": "proposed",
+      "x-contract-status": "accepted",
       "properties": {
         "event_id": {
           "$ref": "#/$defs/EventID"
@@ -1167,7 +1173,8 @@
         "deadline_at",
         "occurred_at",
         "event_type"
-      ]
+      ],
+      "x-decision": "ADR-005"
     },
     "GameEnded": {
       "title": "GameEnded",
@@ -3411,7 +3418,8 @@
         "revoked_count",
         "room_id"
       ]
-    },    "RoomReadyRequest": {
+    },
+    "RoomReadyRequest": {
       "title": "RoomReadyRequest",
       "type": "object",
       "additionalProperties": false,
@@ -3594,7 +3602,8 @@
         "chat_seq",
         "sent_at",
         "moderation_status"
-      ]
+      ],
+      "x-decision": "ADR-006"
     },
     "RoomMessagePage": {
       "title": "RoomMessagePage",
@@ -3618,7 +3627,9 @@
       "required": [
         "items",
         "next_cursor"
-      ]
+      ],
+      "x-contract-status": "accepted",
+      "x-decision": "ADR-006"
     },
     "SendRoomMessageRequest": {
       "title": "SendRoomMessageRequest",
@@ -3637,7 +3648,9 @@
       "required": [
         "client_message_id",
         "text"
-      ]
+      ],
+      "x-contract-status": "accepted",
+      "x-decision": "ADR-006"
     },
     "SendRoomMessageResponse": {
       "title": "SendRoomMessageResponse",
@@ -3659,7 +3672,9 @@
         "message",
         "event_id",
         "chat_seq"
-      ]
+      ],
+      "x-contract-status": "accepted",
+      "x-decision": "ADR-006"
     },
     "ScriptTargetPlayers": {
       "title": "ScriptTargetPlayers",
@@ -4925,6 +4940,23 @@
         "relationships",
         "endings",
         "rules"
+      ]
+    },
+    "GameControlRequest": {
+      "title": "GameControlRequest",
+      "description": "Pause or resume a game with optimistic concurrency control.",
+      "type": "object",
+      "additionalProperties": false,
+      "x-contract-status": "accepted",
+      "x-decision": "ADR-005",
+      "properties": {
+        "expected_version": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "expected_version"
       ]
     }
   }

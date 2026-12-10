@@ -3,7 +3,8 @@
 > 日期：2026-12-09
 > 状态类型：Current implementation index
 > 目标：以本地可启动、多人加入、完成一局推理游戏为当前开发主线。
-> 边界：DQ-22、DQ-20、ADR-001/002/004/005/006/007/008 与 AI DM 状态未被本文件改变。
+> 边界：DQ-22、DQ-20、ADR-001/007/008 与 AI DM 仍为 Proposed / 未批准门禁；
+> Realtime R1 已接受 ADR-002/004/005/006，对应契约已冻结，实现仍待 R3/R4。
 
 ## 1. 状态定义
 
@@ -38,14 +39,14 @@
 | C. 房间创建 | IMPLEMENTED | TESTED（Go HTTP/Service） | 已发布可玩剧本版本 | Demo Seed 的 MySQL/Docker 链路尚未验证 | 有剧本时可创建公开房间 | P1 | 执行 Seed + Room Smoke |
 | D. 房间加入 | IMPLEMENTED | TESTED（Go Unit/HTTP + Web 组件） | 邀请 token、房间状态、Session/CSRF | 短房间码、批量定向邀请通知和真实 MySQL/浏览器 E2E 未验证 | 房主可分享链接；玩家可匿名查看邀请、登录返回并加入 | P1 | 真实 DB/多浏览器 E2E；短房间码后续增强 |
 | E. 房间成员管理 | IMPLEMENTED | TESTED（Go + Web 交互） | 房间成员投影、房主权限 | 断线超时自动转移仍待后续 | 房主可踢人、转移房主和关闭房间 | P1 | 补充多实例/断线自动转移 |
-| F. 房间聊天 | PARTIAL | TESTED（REST） | 房间成员、限流 | 无 WebSocket；前端 2 秒轮询 | 可以聊天，但实时性有限 | P2 | WebSocket 仍需 ADR-002/006 批准 |
+| F. 房间聊天 | PARTIAL | TESTED（REST）；WS 契约 FROZEN | 房间成员、限流 | WebSocket 广播未实现；前端 2 秒轮询 | 可以聊天，但实时性有限 | P2 | R3/R4 实现 room_chat 流 |
 | G. 玩家准备 | IMPLEMENTED | TESTED（Go + Web API） | 房间等待状态 | 无自动重连标记 | 玩家可以准备/取消准备 | P1 | 增加断线状态 |
 | H. 游戏开始 | IMPLEMENTED | TESTED（Go Service/HTTP integration） | 全员准备、角色数与玩家数一致 | Demo Seed 真实 DB 启动尚未验证 | 满足条件时房主可开局 | P2 | Docker Stack + Seed Integration |
 | I. 角色分配 | IMPLEMENTED | TESTED（Go） | 可编译剧本、席位快照 | Demo 使用公开角色档案；私密正文未绕过 AAD 门禁 | 玩家可查看自己的身份和公开目标 | P2 | Docker Stack + Seed Integration |
-| J. 游戏阶段管理 | PARTIAL | TESTED（Domain + Go integration） | 阶段配置、StateVersion | ADR-004/005 仍 Proposed；Timer Worker 未完成 | 支持阅读完成、房主推进和 HTTP `advance-phase` | P2 | Timer/自动推进后续补 |
+| J. 游戏阶段管理 | PARTIAL | TESTED（Domain + Go integration）；控制契约 FROZEN | 阶段配置、StateVersion | pause/resume HTTP、Timer Worker 未完成 | 支持阅读完成、房主推进和 HTTP `advance-phase` | P2 | R3 实现 pause/resume 与 Timer |
 | K. 玩家行动 | PARTIAL | TESTED（Go + Web API） | 当前阶段、角色权限 | 质询/讨论等复杂行动未进入当前闭环 | 阅读完成、搜证、投票可操作 | P2 | 先完成当前最小案件闭环 |
 | L. 投票 | IMPLEMENTED | TESTED（Go + Web API） | 投票阶段、投票资格 | 平票重投和复杂组合规则未冻结 | 玩家可提交指控或弃权 | P2 | 保持候选规则，不擅自冻结 DSL |
-| M. 游戏状态同步 | PARTIAL | TESTED（REST） | Projection/Events | WebSocket/SSE 未批准或未实现 | 前端 2.5 秒轮询，可恢复但非实时 | P2 | GATE-WS 后替换轮询 |
+| M. 游戏状态同步 | PARTIAL | TESTED（REST）；WS 契约 FROZEN | Projection/Events | WebSocket server / snapshot / delta 未实现 | 前端 2.5 秒轮询，可恢复但非实时 | P2 | R3/R4 替换轮询并保留 REST fallback |
 | N. 胜负判定 | IMPLEMENTED | TESTED（Go） | 投票完成或超时 | 复杂阵营/组合目标未冻结 | 当前支持唯一指认/平票规则 | P2 | 继续使用已实现候选规则 |
 | O. 结算 | IMPLEMENTED | TESTED（Go + Web API） | game_results | AI 点评仍 P1/Blocked | 可查看结果、胜方和揭示角色 | P2 | 端到端截图/回归 |
 | P. 退出与重开 | IMPLEMENTED | TESTED（Unit + Web）；DB Integration SKIPPED | Game Result、Script Version、Room Create | 真实 MySQL Rematch E2E 未验证 | 可创建同剧本版本的新 Room 并重新准备 | P0 | 真实 API/MySQL 验证 |
@@ -70,7 +71,7 @@
 | Restart / Rematch | IMPLEMENTED / TESTED（Unit + Web） | 新 Room、同 Script Version、原参与者候选；DB Integration NOT VERIFIED |
 | Game History | IMPLEMENTED / TESTED（Unit + HTTP + Web） | G13/G14 历史列表与详情；MySQL Integration NOT VERIFIED |
 | Replay | PARTIAL | Result/Events 可读；完整 Replay API 未实现 |
-| WebSocket | BLOCKED | ADR-002/004/005/006 Proposed |
+| WebSocket | CONTRACT FROZEN / NOT IMPLEMENTED | ADR-002/004/005/006 Accepted；REALTIME-R2 通过 |
 
 ### 3.2 Frontend Page Matrix
 
@@ -133,8 +134,8 @@
 
 1. 游戏历史基础查询与页面已实现；真实 MySQL/API/Browser E2E 尚未验证。
 2. Rematch 的真实 MySQL/API/Browser E2E 尚未验证。
-3. WebSocket Envelope 与等待房聊天协议仍受 Proposed ADR-002/ADR-006 约束。
-4. ADR-004/ADR-005 未批准，阶段/事件版本与暂停恢复只能标记为候选实现。
+3. WebSocket Envelope、事件/状态版本、pause/resume 和 room_chat 契约已由 REALTIME-R2 冻结。
+4. 对应服务器、Redis 扇出、HTTP 控制命令、Web snapshot/delta 和重连 E2E 尚未实现，GATE-WS 不通过。
 5. Docker Runtime/Compose 首次启动已按当前策略 DEFERRED，不作为 Feature Complete
    的前置；真实 MySQL Integration 仍 `NOT VERIFIED`。
 6. 本机 MySQL 开发凭据不可用，Go API 与 Seed 都只能验证到清晰的连接失败点。
@@ -146,7 +147,7 @@
 | 1. 启动链路 | Web/API/MySQL/Redis 可本地启动 | PARTIAL | Docker 一键启动、Migration、Health 全通过 |
 | 2. 用户与房间 | 注册到等待房完整可用 | PARTIAL | 两浏览器加入/聊天/准备/开局通过 |
 | 3. 核心游戏 | 角色、阶段、行动、投票、结算 | PARTIAL | 一局最小剧本全流程通过 |
-| 4. 实时交互 | WebSocket、重连、事件补偿 | BLOCKED | ADR-002/004/005/006 批准且 GATE-WS 通过 |
+| 4. 实时交互 | WebSocket、重连、事件补偿 | CONTRACT FROZEN / IMPLEMENTATION PENDING | R3/R4 实现与 GATE-WS 验收 |
 | 5. 前端体验 | 完整玩家界面 | PARTIAL | 登录到结算全部真实 API 驱动 |
 | 6. 预置流程 | 非 AI 可玩剧本 | IMPLEMENTED / UNIT-TESTED；DB NOT VERIFIED | 可重复 Seed 与游戏启动验证 |
 | 7. 集成测试 | 多玩家完整闭环 | DONE（PLAY-008） | Playwright 双上下文 + 真实 MySQL/API/Web |
@@ -181,7 +182,7 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 | 检查 | 结果 |
 | --- | --- |
 | `./scripts/mv.ps1 check` | PASS |
-| Contracts Registry / 生成漂移 | PASS，147 definitions |
+| Contracts Registry / 生成漂移 | PASS，148 definitions（REALTIME-R2） |
 | SQLC 生成漂移 | PASS |
 | Web ESLint / TypeScript / Prettier | PASS |
 | Web Vitest | 65 passed（10 files；含 Script Detail、History、Rematch 和 Invitation） |
@@ -223,7 +224,7 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 | Search 自动推进 | VERIFIED / TESTED | B 搜查后所有玩家配额耗尽，Go Runtime 自动进入 vote |
 | 非法行动保护 | VERIFIED / TESTED | Search 阶段非法 vote 被拒绝且 state_version 不变 |
 | 结算 / History / Rematch | VERIFIED / TESTED | 双浏览器完整 lifecycle E2E 继续通过 |
-| Realtime 协议 | PLAN ONLY | ADR-002/004/005/006 仍 Proposed；本轮仅记录路线，不实现 WS |
+| Realtime 协议 | CONTRACT FROZEN / NOT IMPLEMENTED | ADR-002/004/005/006 Accepted；WS / Redis / Web reducer 未实现 |
 
 ### 18.2 实现边界
 
@@ -234,3 +235,28 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 - 状态同步继续使用 REST Projection 和轮询；未新增 WebSocket、SSE 或 Realtime
   协议实现。
 - Docker/Compose 与生产环境继续 `NOT VERIFIED`。
+
+---
+
+## 19. Realtime R2 Contracts Freeze
+
+### 19.1 已冻结能力
+
+| 能力 | 状态 | 证据 |
+| --- | --- | --- |
+| WebSocket Envelope / stream | FROZEN | `WebSocketStream`、`WebSocketEnvelope` 标记 accepted；跨端类型已生成 |
+| Game Event / State Version | FROZEN | `GameEvent` accepted；`event_seq` 与 `state_version` 语义按 ADR-R1 |
+| Pause / Resume 请求体 | FROZEN | 新增 `GameControlRequest` 与 fixture |
+| 等待房聊天 | FROZEN | `MessageID`、`RoomMessage`、`RoomMessagePage`、Send/Response 标记 accepted |
+| Registry 治理 | UPDATED | WebSocket / Game Event freeze 解除；definitions 148 |
+| Contracts check | PASS | Go/Python/TS 通过；Python 11 passed，TS 28 passed |
+| Go / Web 常规门禁 | PASS | Go build/vet/test PASS；Web lint/typecheck/test/build PASS；Python Ruff/Mypy PASS |
+
+### 19.2 未实现边界
+
+- GATE-WS 仍未通过；没有 WebSocket server、ticket/auth、Redis Pub/Sub 或 Stream、
+  授权 Viewer 快照、Web snapshot reducer、delta reducer 或重连补偿实现。
+- `pause/resume` HTTP 控制命令、Timer Worker 和 `room_chat` 广播仍未实现。
+- AI progress / AI stream 只保留字段生命周期，不进入 MVP 实现门禁。
+- 完整游戏事件 payload 目录、Memory、运营后台和 PlayerContext 契约继续受
+  Proposed ADR / DQ 门禁约束。

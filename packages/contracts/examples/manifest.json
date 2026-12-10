@@ -95,6 +95,10 @@
     {
       "file": "ws-room-chat-envelope.json",
       "definition": "WebSocketEnvelope"
+    },
+    {
+      "file": "game-control-request.json",
+      "definition": "GameControlRequest"
     }
   ]
 }

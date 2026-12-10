@@ -1879,6 +1879,13 @@ class Script(BaseModel):
     rules: list[Rule]
 
 
+class GameControlRequest(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    expected_version: Annotated[int, Field(ge=0)]
+
+
 class AgentExecutionContext(BaseModel):
     model_config = ConfigDict(
         extra="forbid",

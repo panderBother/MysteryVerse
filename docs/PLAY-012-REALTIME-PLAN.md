@@ -1,8 +1,9 @@
 # PLAY-012 计划：双人独立搜证闭环与实时能力路线
 
 > 日期：2026-12-09
-> 状态：执行中
-> 边界：不改变 ADR / DQ 状态，不冻结 Proposed 契约，不实现 WebSocket。
+> 状态：R1 DONE；R2 Contracts FROZEN；R3+ NOT STARTED
+> 边界：ADR-002/004/005/006 已按 Realtime R1 接受；R2 仅冻结契约，不实现
+> WebSocket。Memory、运营后台、PlayerContext 等仍 Proposed，不得冻结。
 
 ## 1. 目标
 
@@ -38,19 +39,17 @@
 ### 3.1 当前状态
 
 - 状态同步已经由 REST Projection 和前端轮询验证。
-- WebSocket / SSE 正式协议仍受 Proposed ADR 阻塞：
-  - ADR-002 WebSocket。
-  - ADR-004 Event / State 版本语义。
-  - ADR-005 暂停 / 恢复。
-  - ADR-006 等待房聊天。
+- ADR-002/004/005/006 已于 Realtime R1 接受，相关契约已于 Realtime R2 冻结。
+- 当前仍是 REST Projection / 轮询；WebSocket server 与前端同步未实现。
 - 当前不实现第二套实时状态管理，也不宣称 Exactly-once。
 
 ### 3.2 解阻顺序
 
 | 阶段 | 必要动作 | 门禁 / 输出 |
 | --- | --- | --- |
-| R1 | 负责人确认 ADR-002 / 004 / 005 / 006 范围与字段语义 | 更新 DECISION-BASELINE，状态从 Proposed 到 Accepted |
-| R2 | 在 `packages/contracts` 冻结 WS Envelope、`stream`、`stream_id`、`event_seq`、快照和增量语义 | Contracts check、fixture、生成类型 |
+| R1 | 负责人确认 ADR-002 / 004 / 005 / 006 范围与字段语义 | DONE：DECISION-BASELINE 已更新，状态为 Accepted |
+| R2 | 在 `packages/contracts` 冻结 WS Envelope、`stream`、`stream_id`、`event_seq`、快照和增量语义 | DONE：Contracts check、fixture、生成类型通过；148 definitions |
+| R3 | Go Runtime 增加 Redis Pub/Sub 或 Stream 发布适配和授权 Viewer 快照重建 | TODO |
 | R3 | Go Runtime 增加 Redis Pub/Sub 或 Stream 发布适配和授权 Viewer 快照重建 | Go 单测 / Integration；MySQL 仍是权威 |
 | R4 | Web 用“先快照、后增量”替换轮询，并保留 REST fallback | Web Vitest / Playwright 重连测试 |
 | R5 | E2E 覆盖断线重连、乱序去重、状态落后补偿和权限投影 | 双 Browser Context + 真实 MySQL |
@@ -63,3 +62,13 @@
 - 不在 ADR 批准前冻结 WS 契约。
 - 不把轮询行为描述为实时完成。
 - 不因 Realtime 增强重构当前 REST API。
+
+## 4. 执行记录
+
+- R1：ADR-R1 已记录 Envelope、双版本、快照补偿、pause/resume 和 room_chat
+  语义；DECISION-BASELINE 与 ADR 状态已更新。
+- R2：`packages/contracts` 已将 10 个协议定义提升为 accepted，新增
+  `GameControlRequest`，生成 Go/TypeScript/Python 类型和 Registry 副本。
+  Contracts check 通过；本轮不实现服务器或前端实时状态。
+- 下一步：R3 必须先设计 Redis 扇出、WebSocket auth/ticket、授权快照接口和
+  增量补偿的 Go 集成测试，再进入 R4 Web reducer。

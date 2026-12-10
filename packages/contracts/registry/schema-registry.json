@@ -36,11 +36,11 @@
     "missing_version": "fail_closed",
     "unknown_version": "fail_closed",
     "migration": "explicit_reader_migration_only",
-    "game_event_freeze": "blocked_by_ADR-004",
+    "game_event_freeze": "unblocked_by_ADR-004",
     "memory_freeze": "blocked_by_ADR-001",
-    "websocket_freeze": "blocked_by_ADR-002"
+    "websocket_freeze": "unblocked_by_ADR-002"
   },
-  "definitions_count": 147,
+  "definitions_count": 148,
   "schemas": [
     {
       "schema_id": "mv.runtime.a-i-error",
@@ -1218,6 +1218,31 @@
       ]
     },
     {
+      "schema_id": "mv.public.game-control-request",
+      "name": "GameControlRequest",
+      "definition": "#/$defs/GameControlRequest",
+      "version": "1.0.0",
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
+      "owner": "contracts",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "53fcba0d24e4a927e6fc00b8b3ae94a98cc5b619754996eec3cd1dce0b213d59",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "active",
+          "compatibility": "backward",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
       "schema_id": "mv.experimental.game-created",
       "name": "GameCreated",
       "definition": "#/$defs/GameCreated",
@@ -1268,26 +1293,26 @@
       ]
     },
     {
-      "schema_id": "mv.experimental.game-event",
+      "schema_id": "mv.public.game-event",
       "name": "GameEvent",
       "definition": "#/$defs/GameEvent",
       "version": "1.0.0",
-      "schema_type": "experimental",
-      "status": "experimental",
-      "decision_status": "proposed",
-      "compatibility": "none",
-      "active": false,
-      "active_version": null,
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
       "owner": "go-game",
       "created_at": "2026-11-25T00:00:00Z",
       "deprecated_at": null,
       "sunset_at": null,
-      "definition_sha256": "083b7aaf0c90da6d9bb9d0a47c38cde81b4acb859a54d1fbf3080d90a3b28623",
+      "definition_sha256": "06b1494b2d5bf8804aa2597b4b664bdab9d639ee74283879cb046536a7d97369",
       "version_history": [
         {
           "version": "1.0.0",
-          "status": "experimental",
-          "compatibility": "none",
+          "status": "active",
+          "compatibility": "backward",
           "created_at": "2026-11-25T00:00:00Z"
         }
       ]
@@ -1343,51 +1368,51 @@
       ]
     },
     {
-      "schema_id": "mv.experimental.game-paused",
+      "schema_id": "mv.public.game-paused",
       "name": "GamePaused",
       "definition": "#/$defs/GamePaused",
       "version": "1.0.0",
-      "schema_type": "experimental",
-      "status": "experimental",
-      "decision_status": "proposed",
-      "compatibility": "none",
-      "active": false,
-      "active_version": null,
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
       "owner": "go-game",
       "created_at": "2026-11-25T00:00:00Z",
       "deprecated_at": null,
       "sunset_at": null,
-      "definition_sha256": "fcab3449e990cede7712bcd91303e8b173238e5e525ae6ffc2278de028d84a7d",
+      "definition_sha256": "ae9852ba8d34038c0b5755f10c53033fc695a56cc49dfb3b50c0ed12983ea907",
       "version_history": [
         {
           "version": "1.0.0",
-          "status": "experimental",
-          "compatibility": "none",
+          "status": "active",
+          "compatibility": "backward",
           "created_at": "2026-11-25T00:00:00Z"
         }
       ]
     },
     {
-      "schema_id": "mv.experimental.game-resumed",
+      "schema_id": "mv.public.game-resumed",
       "name": "GameResumed",
       "definition": "#/$defs/GameResumed",
       "version": "1.0.0",
-      "schema_type": "experimental",
-      "status": "experimental",
-      "decision_status": "proposed",
-      "compatibility": "none",
-      "active": false,
-      "active_version": null,
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
       "owner": "go-game",
       "created_at": "2026-11-25T00:00:00Z",
       "deprecated_at": null,
       "sunset_at": null,
-      "definition_sha256": "ff8105afcad906e251ca3fc3f9b6e349df39f673be90e09fce79198f0be8155f",
+      "definition_sha256": "fff15833ce1b88d09cb7415a5a4c0e1c0530bc63c464aabddc913992ba657162",
       "version_history": [
         {
           "version": "1.0.0",
-          "status": "experimental",
-          "compatibility": "none",
+          "status": "active",
+          "compatibility": "backward",
           "created_at": "2026-11-25T00:00:00Z"
         }
       ]
@@ -1718,26 +1743,26 @@
       ]
     },
     {
-      "schema_id": "mv.experimental.message-i-d",
+      "schema_id": "mv.public.message-i-d",
       "name": "MessageID",
       "definition": "#/$defs/MessageID",
       "version": "1.0.0",
-      "schema_type": "experimental",
-      "status": "experimental",
-      "decision_status": "proposed",
-      "compatibility": "none",
-      "active": false,
-      "active_version": null,
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
       "owner": "contracts",
       "created_at": "2026-11-25T00:00:00Z",
       "deprecated_at": null,
       "sunset_at": null,
-      "definition_sha256": "6e5709b87be6e38047bc514e2884ee75babc186713cfa5c69f99fe91c6afb76f",
+      "definition_sha256": "9caeb3e5965e6e4b7010d7a0476f9104b442090d4b126afe360f1842b36a4e6b",
       "version_history": [
         {
           "version": "1.0.0",
-          "status": "experimental",
-          "compatibility": "none",
+          "status": "active",
+          "compatibility": "backward",
           "created_at": "2026-11-25T00:00:00Z"
         }
       ]
@@ -2407,7 +2432,7 @@
       "created_at": "2026-11-25T00:00:00Z",
       "deprecated_at": null,
       "sunset_at": null,
-      "definition_sha256": "61eb6884e77193b9c46e516d437b1e2911c9f59d5e3cf3a0f4ebdfe06316e63b",
+      "definition_sha256": "f20c4cd1800d63f852a0ffd7a305692de9bcd148458a440d5bd8ed7c3532d1a0",
       "version_history": [
         {
           "version": "1.0.0",
@@ -2418,26 +2443,26 @@
       ]
     },
     {
-      "schema_id": "mv.experimental.room-message-page",
+      "schema_id": "mv.public.room-message-page",
       "name": "RoomMessagePage",
       "definition": "#/$defs/RoomMessagePage",
       "version": "1.0.0",
-      "schema_type": "experimental",
-      "status": "experimental",
-      "decision_status": "pending",
-      "compatibility": "none",
-      "active": false,
-      "active_version": null,
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
       "owner": "contracts",
       "created_at": "2026-11-25T00:00:00Z",
       "deprecated_at": null,
       "sunset_at": null,
-      "definition_sha256": "856a65679217a8cfce2b2bcc6108165e336489ad5948393b6afa1d4a05e44749",
+      "definition_sha256": "a49c7c2bdb95b991c504674087b2c7f8481b336d27752be810669f7baa8b57eb",
       "version_history": [
         {
           "version": "1.0.0",
-          "status": "experimental",
-          "compatibility": "none",
+          "status": "active",
+          "compatibility": "backward",
           "created_at": "2026-11-25T00:00:00Z"
         }
       ]
@@ -3143,51 +3168,51 @@
       ]
     },
     {
-      "schema_id": "mv.experimental.send-room-message-request",
+      "schema_id": "mv.public.send-room-message-request",
       "name": "SendRoomMessageRequest",
       "definition": "#/$defs/SendRoomMessageRequest",
       "version": "1.0.0",
-      "schema_type": "experimental",
-      "status": "experimental",
-      "decision_status": "pending",
-      "compatibility": "none",
-      "active": false,
-      "active_version": null,
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
       "owner": "contracts",
       "created_at": "2026-11-25T00:00:00Z",
       "deprecated_at": null,
       "sunset_at": null,
-      "definition_sha256": "863f54d992985e95015129153eb275b07cd63909575cf9360fb9be2aa31363d9",
+      "definition_sha256": "abf4821ecc2b8c064013f3425f9465f67ef1e1a2295beead219217773891bcdf",
       "version_history": [
         {
           "version": "1.0.0",
-          "status": "experimental",
-          "compatibility": "none",
+          "status": "active",
+          "compatibility": "backward",
           "created_at": "2026-11-25T00:00:00Z"
         }
       ]
     },
     {
-      "schema_id": "mv.experimental.send-room-message-response",
+      "schema_id": "mv.public.send-room-message-response",
       "name": "SendRoomMessageResponse",
       "definition": "#/$defs/SendRoomMessageResponse",
       "version": "1.0.0",
-      "schema_type": "experimental",
-      "status": "experimental",
-      "decision_status": "pending",
-      "compatibility": "none",
-      "active": false,
-      "active_version": null,
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
       "owner": "contracts",
       "created_at": "2026-11-25T00:00:00Z",
       "deprecated_at": null,
       "sunset_at": null,
-      "definition_sha256": "60ac3b4a7758d7a5167002b6821d567181a0b1ae47838155f3621ec01521611c",
+      "definition_sha256": "da7e7e34bf66f50c83bc4bd47d8567fd27b9126620843c706391dc824c999273",
       "version_history": [
         {
           "version": "1.0.0",
-          "status": "experimental",
-          "compatibility": "none",
+          "status": "active",
+          "compatibility": "backward",
           "created_at": "2026-11-25T00:00:00Z"
         }
       ]
@@ -3673,46 +3698,46 @@
       "definition": "#/$defs/WebSocketEnvelope",
       "version": "1.0.0",
       "schema_type": "internal",
-      "status": "experimental",
-      "decision_status": "proposed",
-      "compatibility": "none",
-      "active": false,
-      "active_version": null,
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
       "owner": "contracts",
       "created_at": "2026-11-25T00:00:00Z",
       "deprecated_at": null,
       "sunset_at": null,
-      "definition_sha256": "b580ee4747d2c923a240fd216282cfe3d299c6be014a3e24078f60afb023ba1a",
+      "definition_sha256": "dd1630252c7dca564302d1a85c47adf9000d548608b4e83ec1a23a1c00076362",
       "version_history": [
         {
           "version": "1.0.0",
-          "status": "experimental",
-          "compatibility": "none",
+          "status": "active",
+          "compatibility": "backward",
           "created_at": "2026-11-25T00:00:00Z"
         }
       ]
     },
     {
-      "schema_id": "mv.experimental.web-socket-stream",
+      "schema_id": "mv.public.web-socket-stream",
       "name": "WebSocketStream",
       "definition": "#/$defs/WebSocketStream",
       "version": "1.0.0",
-      "schema_type": "experimental",
-      "status": "experimental",
-      "decision_status": "proposed",
-      "compatibility": "none",
-      "active": false,
-      "active_version": null,
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
       "owner": "contracts",
       "created_at": "2026-11-25T00:00:00Z",
       "deprecated_at": null,
       "sunset_at": null,
-      "definition_sha256": "5feed9729088bafe5a164d8d134fe53b88ed54210546223fd9a32e2188bda650",
+      "definition_sha256": "ea399f6391123cbce0d902603e6c6d6a01d0efe99572cbbeaa2c57f07a0c19e6",
       "version_history": [
         {
           "version": "1.0.0",
-          "status": "experimental",
-          "compatibility": "none",
+          "status": "active",
+          "compatibility": "backward",
           "created_at": "2026-11-25T00:00:00Z"
         }
       ]

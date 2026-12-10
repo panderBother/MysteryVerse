@@ -34,6 +34,7 @@ def write_fingerprint(root: Path, schema_path: Path) -> None:
     output.write_text(
         json.dumps(fingerprint, indent=2, ensure_ascii=True) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
 
 
@@ -187,6 +188,8 @@ def main() -> int:
         ],
         cwd=root,
     )
+    normalized = py_output.read_text(encoding="utf-8")
+    py_output.write_text(normalized, encoding="utf-8", newline="\n")
 
     schema = load_json(schema_path)
     governance = load_json(governance_path)

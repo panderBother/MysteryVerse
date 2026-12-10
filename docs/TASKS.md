@@ -92,12 +92,12 @@
 | 决策 | 确认前不得冻结或联调的任务 |
 | --- | --- |
 | ADR-001 Memory | P5-DB-001、P5-GO-001/002、P5-PY-* |
-| ADR-002 WebSocket | P1-DB-001 的 WS 部分、P1-GO-006/008/009、实时前端联调 |
-| ADR-004 Event/State | P1-DB-004、P3-DB-001、P3-GO-001 之后的事件与状态链 |
-| ADR-005 暂停/恢复 | P3-GO-004、Phase 4 游戏控制与 timer 联调 |
-| ADR-006 等待房聊天 | P1-DB-007、P1-GO-009、P4-FE-001 的聊天部分 |
+| ADR-001 Memory | P5-DB-001、P5-GO-001/002、P5-PY-* |
 | ADR-007 运营后台 | P1-DB-008、P1-ADMIN-001/002、P4-ADMIN-FE-001、公开 MVP |
 | ADR-008 PlayerContext | P4-PY-001/002、P5 上下文与记忆联调 |
+
+Realtime R1 已接受 ADR-002/004/005/006，对应契约已由 REALTIME-R2 冻结；
+但 GATE-WS 仍要求 WebSocket、鉴权、快照补偿和实时前端实现通过验收。
 
 ### 1.2 AI Runtime DQ 当前状态（2026-11-23 Task 10）
 
@@ -509,6 +509,40 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     `mysteryverse_e2e` 完成迁移重建和 Seed。
   - **剩余风险**：旧版 Demo Seed 的既有数据库不会自动升级；必须按 Seed 保护
     策略清理并重播。Docker/Compose、Realtime、生产部署仍不在本轮验证范围。
+- `REALTIME-R2`：Realtime Contracts / JSON Schema / 生成类型冻结。
+  - **状态**：`DONE`；仅契约与生成物冻结，不实现 WebSocket / Redis / Web reducer。
+  - **Decision**：依据已 Accepted 的 ADR-R1、ADR-002、ADR-004、ADR-005、ADR-006
+    冻结范围；Memory（ADR-001）、运营后台（ADR-007）、PlayerContext（ADR-008）
+    仍保持 Proposed 门禁。
+  - **实际变更**：`packages/contracts/json-schema/mysteryverse.schema.json`
+    将 WebSocketStream / WebSocketEnvelope / GameEvent / GamePaused / GameResumed /
+    RoomMessage 系列/MessageID 标记为 accepted；新增 `GameControlRequest`；
+    `packages/contracts/examples/game-control-request.json`；
+    `packages/contracts/registry/schema-governance.json`；
+    `packages/contracts/scripts/{schema_registry.py,generate.py,validate.py}`；
+    Go / TypeScript / Python 生成类型与 Registry 副本；
+    `packages/contracts/json-schema/ws-messages/README.md`、
+    `docs/architecture/contracts-registry.md`、`docs/PLAYABLE_MVP_STATUS.md`、
+    `docs/PLAY-012-REALTIME-PLAN.md`、`docs/DESIGN_REVIEW.md`、
+    `docs/architecture/DECISION-BASELINE.md`、`AGENTS.md`。
+  - **冻结语义**：统一 Envelope 的 `event_id/event_type/stream/stream_id/seq/
+    schema_version/game_id/timestamp/payload`；`seq` 作用于 `stream + stream_id`；
+    `event_seq` 与 `state_version` 分离；pause/resume 使用
+    `Idempotency-Key + expected_version`；`room_chat` 使用独立 `chat_seq` 和
+    `room_id + sender_user_id + client_message_id` 幂等键。
+  - **测试命令**：`./scripts/contracts.ps1 generate`、`./scripts/contracts.ps1 validate`、
+    `./scripts/contracts.ps1 check`、`go build ./...`、`go vet ./...`、
+    `go test ./... -count=1`、Web `lint / typecheck / test:run / build`、
+    Python Ruff + Mypy。
+  - **测试结果**：Contracts validate PASS（148 definitions）；Contracts check PASS
+    （Go/Python/TS 全部通过；Python 11 passed，TS 28 passed）；Go build/vet PASS，
+    全量 Go tests PASS；Web lint/typecheck/build PASS，10 files 66 tests PASS；
+    Python Ruff/Mypy PASS。Database/SQLC 检查本轮未触发（无 DB/SQL 变更）。
+  - **验收证据**：`docs/PLAYABLE_MVP_STATUS.md` §19；`git diff --check` 无空白错误。
+  - **剩余风险**：GATE-WS 未通过；WebSocket server、Redis 扇出、Web reducer、
+    控制命令 HTTP/Timer、room_chat 广播和重连 E2E 均未实现。完整事件 payload
+    目录、AI progress/stream 和 Memory 契约仍不因本任务冻结。
+
 - `PLAY-008`：两浏览器完整 Playwright 闭环。
   - **状态**：`DONE`；真实 MySQL/API/浏览器闭环已验证，Docker/Compose 仍不在本轮范围。
   - **实际变更**：新增 `tests/e2e/game-lifecycle.e2e.spec.ts`；验证双独立

@@ -1637,3 +1637,28 @@ PLAY-012 将 Demo 剧本扩展为两个独立 SearchPoint，并在真实 MySQL/A
 - `docs/PLAY-012-REALTIME-PLAN.md` 只记录批准后的顺序与测试门禁，不构成本轮
   Realtime 实现验收。
 - 当前 REST Projection / 轮询继续作为可验证状态同步机制。
+
+---
+
+## 19. Realtime R2 Contract Freeze 记录
+
+Realtime R2 依据负责人批准的 ADR-R1，将 ADR-002/004/005/006 对应协议字段冻结为
+accepted，并新增 pause/resume 的 `GameControlRequest`。生成 Go/TypeScript/
+Python 类型和 Registry 副本全部通过 Contracts check。
+
+### 19.1 冻结范围
+
+- WebSocket Envelope：`event_id/event_type/stream/stream_id/seq/schema_version/
+  game_id/timestamp/payload`；`seq` 按 `stream + stream_id` 作用域。
+- Event / State：`event_seq` 是权威事件日志；`state_version` 仅规则状态版本。
+- Pause / Resume：独立命令请求体使用 `expected_version`，实现侧仍须支持
+  `Idempotency-Key`。
+- Room Chat：独立 `room_chat` 流、`chat_seq` 和
+  `room_id + sender_user_id + client_message_id` 幂等键。
+
+### 19.2 审查边界
+
+- 本记录不宣称 GATE-WS 通过，也不宣称 WebSocket 或 Redis 扇出已实现。
+- AI progress / AI stream 仅冻结字段生命周期，不在当前 MVP 实现门禁内。
+- Memory、运营后台、PlayerContext、完整事件 payload 目录和真实 Provider 政策
+  继续受 Proposed ADR / DQ 门禁约束。

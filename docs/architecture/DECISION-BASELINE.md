@@ -1,9 +1,11 @@
 # MysteryVerse 技术决策基线
 
-> 状态：Conditional Baseline + Realtime R1 Accepted
+> 状态：Conditional Baseline + Realtime R1 Accepted + R2 Contracts FROZEN
 > 复核日期：2026-12-10
-> 任务：Task 1 设计审查问题收敛与开发基线冻结；Realtime R1 范围批准
-> 当前批准：`docs/decisions/ADR-R1-REALTIME-SCOPE.md`
+> 任务：Task 1 设计审查问题收敛与开发基线冻结；Realtime R1 范围批准；
+> Realtime R2 契约冻结
+> 当前批准：`docs/decisions/ADR-R1-REALTIME-SCOPE.md`；R2 生成物见
+> `packages/contracts`
 > 批准规则：只有 `Accepted` 决策可作为强制实现依据；`Proposed` 必须等待负责人确认。
 
 ## 1. Task 0 交付复核
@@ -24,11 +26,11 @@
 | ID | 决策 | 状态 | 依据与原因 | 开发门禁 |
 | --- | --- | --- | --- | --- |
 | ADR-001 | Go 唯一写 Memory，Python 提交 Candidate | Proposed | 原 TECH、DB、TASKS 存在写权冲突；修复未获负责人确认 | 不阻塞剧本杀主闭环；阻塞 Phase 5/NPC/RPG Memory |
-| ADR-002 | 统一 WebSocket Envelope | Accepted | Realtime R1 已确认统一 Envelope、stream 和 seq 语义 | GATE-WS 可开始契约冻结；代码实现仍按 R2+ 分批 |
+| ADR-002 | 统一 WebSocket Envelope | Accepted | Realtime R1 已确认统一 Envelope、stream 和 seq 语义；R2 契约已冻结 | R3 实现 Redis 扇出 / WS server，R4 实现 Web reducer；GATE-WS 仍不通过 |
 | ADR-003 | 纯 26 字符 ULID | Accepted | DB/API 已明确 26 字符 ULID；原示例是文档缺陷，已统一 | 所有 Schema、迁移和 DTO 必须遵守 |
-| ADR-004 | `event_seq` 与 `state_version` 分离 | Accepted | Realtime R1 已确认权威事件和规则状态双序号语义 | GATE-GAMESTATE 可开始契约冻结；实现仍待 R2+ |
-| ADR-005 | 独立暂停/恢复控制命令 | Accepted | Realtime R1 已确认独立命令、幂等和 state_version 控制 | 游戏控制契约可冻结；实现和 E2E 仍待 R2+ |
-| ADR-006 | 等待房聊天进入 MVP | Accepted | Realtime R1 已确认 `room_chat` 独立流和降级边界 | `room_chat` 契约可冻结；实现和聊天 UI 仍待 R2+ |
+| ADR-004 | `event_seq` 与 `state_version` 分离 | Accepted | Realtime R1 已确认权威事件和规则状态双序号语义；R2 契约已冻结 | Go 事件持久化与发布按 R3 验收；GATE-GAMESTATE 仍不通过 |
+| ADR-005 | 独立暂停/恢复控制命令 | Accepted | Realtime R1 已确认独立命令、幂等和 state_version 控制；R2 请求体已冻结 | HTTP/Timer 实现和 E2E 仍待 R3+ |
+| ADR-006 | 等待房聊天进入 MVP | Accepted | Realtime R1 已确认 `room_chat` 独立流和降级边界；R2 契约已冻结 | Go 广播和聊天 UI 仍待 R3/R4 |
 | ADR-007 | 基础运营后台为公开 MVP 门禁 | Proposed | PRD 有后台需求，但内测/公开范围及最小权限方案待确认 | 阻塞公开 MVP，不阻塞私有剧本杀内测 |
 | ADR-008 | PlayerContext 每次重建、不持久化 | Proposed | 原始 PRD 定义 PlayerContext 实体；MVP 临时方案待确认 | 阻塞 AI DM/NPC 上下文实现；不阻塞纯规则引擎 |
 | ADR-009 | 图片与 AI 点评为 P1 异步增强 | Accepted | PRD/TECH 已明确可关闭、可降级；原 TASKS 属依赖倒置缺陷 | P1 可后置，不得阻塞 P0 |
@@ -170,8 +172,8 @@ AI Runtime 新未决项：
 - DQ-18 正式 Schema Registry、兼容性检查、Active 绑定和生成流水线。
 - DQ-19 已实现的 HMAC、Key ID、nonce 抽象、ACL scope、审计与 TLS 客户端配置。
 - Go/Python/Frontend 基础平台的接口抽象，但不得冻结未批准契约。
-- `ADR-R1-REALTIME-SCOPE.md` 已批准 Realtime 字段与语义，可进入 R2 Contracts
-  冻结；但 R3 实现和 R4 前端同步仍必须按路线单独验收。
+- `ADR-R1-REALTIME-SCOPE.md` 已批准 Realtime 字段与语义，R2 已通过 Contracts
+  check 冻结对应生成物；但 R3 实现和 R4 前端同步仍必须按路线单独验收。
 
 必须等待负责人确认：
 
@@ -195,5 +197,6 @@ AI Runtime 新未决项：
 Realtime R1 已于 2026-12-10 接受 ADR-002、ADR-004、ADR-005 和 ADR-006 的
 范围与字段语义；当前强制 ADR 基线为 7 项 Accepted、3 项 Proposed。
 DQ-18/DQ-19 已批准并完成测试级实现验证，DQ-20 至 DQ-22 仍为 Proposed。
-Realtime 可进入 R2 Contracts 冻结，但 R3/R4 实现仍必须按既定路线逐项验收；
-剩余 Proposed 决策未经确认前不得作为冻结契约。
+Realtime R2 已通过 Contracts check 冻结 ADR-002/004/005/006 对应协议契约；
+但 R3/R4 实现仍必须按既定路线逐项验收，GATE-WS / GATE-GAMESTATE 不因契约
+冻结通过。剩余 Proposed 决策未经确认前不得作为冻结契约。

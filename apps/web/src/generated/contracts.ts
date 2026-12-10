@@ -1691,3 +1691,12 @@ export interface Script {
   endings: Ending[];
   rules: Rule[];
 }
+/**
+ * Pause or resume a game with optimistic concurrency control.
+ *
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "GameControlRequest".
+ */
+export interface GameControlRequest {
+  expected_version: number;
+}

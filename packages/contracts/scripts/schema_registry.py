@@ -36,6 +36,7 @@ def write_json(path: Path, payload: object) -> None:
     path.write_text(
         json.dumps(payload, indent=2, ensure_ascii=True) + "\n",
         encoding="utf-8",
+        newline="\n",
     )
 
 

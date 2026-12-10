@@ -29,6 +29,7 @@ REQUIRED_DEFINITIONS = {
     "ParameterValidationError",
     "BusinessErrorCode",
     "WebSocketEnvelope",
+    "GameControlRequest",
     "GameCreated",
     "PlayerJoined",
     "PlayerLeft",
