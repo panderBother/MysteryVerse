@@ -224,7 +224,7 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 | Search 自动推进 | VERIFIED / TESTED | B 搜查后所有玩家配额耗尽，Go Runtime 自动进入 vote |
 | 非法行动保护 | VERIFIED / TESTED | Search 阶段非法 vote 被拒绝且 state_version 不变 |
 | 结算 / History / Rematch | VERIFIED / TESTED | 双浏览器完整 lifecycle E2E 继续通过 |
-| Realtime 协议 | CONTRACT FROZEN / NOT IMPLEMENTED | ADR-002/004/005/006 Accepted；WS / Redis / Web reducer 未实现 |
+| Realtime 协议 | CONTRACT FROZEN / GO ADAPTER IMPLEMENTED | ADR-002/004/005/006 Accepted；Redis adapter + snapshot primitive 已测试；业务发布 / WS / Web reducer 未实现 |
 
 ### 18.2 实现边界
 
@@ -254,9 +254,31 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 
 ### 19.2 未实现边界
 
-- GATE-WS 仍未通过；没有 WebSocket server、ticket/auth、Redis Pub/Sub 或 Stream、
-  授权 Viewer 快照、Web snapshot reducer、delta reducer 或重连补偿实现。
+- GATE-WS 仍未通过；没有 WebSocket server、ticket/auth、业务事务后 Redis 发布、
+  outbox 补偿、Web snapshot reducer、delta reducer 或重连补偿实现。Go 端
+  Envelope 校验 / 频道适配 / 授权 Game 快照 primitive 已由 REALTIME-R3 实现。
 - `pause/resume` HTTP 控制命令、Timer Worker 和 `room_chat` 广播仍未实现。
 - AI progress / AI stream 只保留字段生命周期，不进入 MVP 实现门禁。
 - 完整游戏事件 payload 目录、Memory、运营后台和 PlayerContext 契约继续受
   Proposed ADR / DQ 门禁约束。
+
+---
+
+## 20. Realtime R3 Go Adapter
+
+### 20.1 已实现能力
+
+| 能力 | 状态 | 证据 |
+| --- | --- | --- |
+| Frozen Envelope 校验 | IMPLEMENTED / TESTED | `WebSocketEnvelope` ULID、stream、seq、schema、timestamp、game_id 规则 |
+| Game Event 转换 | IMPLEMENTED / TESTED | Go `runtime.EventView` 转为 contracts envelope；不重新授权 |
+| Redis Pub/Sub Adapter | IMPLEMENTED / TESTED | `RedisFanout` + `PublishChannel`；`mv:realtime:v1:<stream>:<stream_id>` |
+| Authorized Game Snapshot | IMPLEMENTED / TESTED | `GameSnapshotProvider` 调用 Runtime `Projection + Events`，重试保持 seq/state_version 一致 |
+| Redis Integration | UNIT-TESTED（miniredis） | Publish/Subscribe 收到完整 envelope；不是生产 Redis / 双实例验证 |
+
+### 20.2 未实现边界
+
+- Go 业务事务仍没有 commit 后自动 fanout；MySQL 事件持久化仍是当前入口。
+- 没有 outbox compensation、WS server、ticket/auth、订阅授权、背压或重连协议。
+- Web 仍使用 REST Projection / 轮询；没有 snapshot/delta reducer。
+- GATE-WS 不通过；不宣称 Exactly-once 或生产 Redis 验证。

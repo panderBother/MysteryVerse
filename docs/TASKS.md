@@ -543,6 +543,30 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     控制命令 HTTP/Timer、room_chat 广播和重连 E2E 均未实现。完整事件 payload
     目录、AI progress/stream 和 Memory 契约仍不因本任务冻结。
 
+- `REALTIME-R3`：Go Realtime Redis Fanout Adapter + Authorized Game Snapshot。
+  - **状态**：`DONE`；仅 Go adapter / snapshot primitive，不实现 WebSocket server、
+    ticket、生产 HTTP 集成或 Web reducer；GATE-WS 仍不通过。
+  - **Decision**：仅按已 Accepted ADR-002 / ADR-004 实现；不修改 DQ / Proposed ADR。
+  - **实际变更**：
+    `backend/internal/realtime/envelope.go`、`errors.go`、`fanout.go`、
+    `snapshot.go`、`realtime_test.go`；`backend/internal/platform/redis/publish.go`。
+  - **实现语义**：`RedisFanout` 只发布已授权 Viewer 投影后的 frozen
+    `WebSocketEnvelope`；Redis Pub/Sub 是有损传输，不保存 seq/state/event 权威。
+    逻辑频道为 `mv:realtime:v1:<stream>:<stream_id>`；`game` stream 强制
+    `game_id == stream_id`，非游戏流禁止 `game_id`。
+    `GameSnapshotProvider` 通过 Game Runtime `Projection + Events` 按调用者重建
+    授权快照和增量；seq/state_version 不一致时重读 3 次，避免把旧投影与新 delta
+    混合；仍不宣称 exactly-once。
+  - **测试命令**：`go build ./...`、`go vet ./...`、`go test ./... -count=1`。
+  - **测试结果**：全部 PASS；`internal/realtime` 8 tests PASS，包含 Envelope 规则、
+    频道映射、miniredis Publish/Subscribe、非法 envelope 拒发、system ready、
+    快照重试和 Game Event 转换。
+  - **验收证据**：`go test ./internal/realtime -v` 全部 PASS；全量 Go tests PASS。
+  - **剩余风险**：业务事务后自动 fanout、房间/room_chat 快照、outbox 补偿、
+    WebSocket server、ticket/auth、背压和双实例 integration 仍属后续任务；
+    本轮 Redis 测试使用 miniredis，不是生产 Redis 部署验证。
+
+
 - `PLAY-008`：两浏览器完整 Playwright 闭环。
   - **状态**：`DONE`；真实 MySQL/API/浏览器闭环已验证，Docker/Compose 仍不在本轮范围。
   - **实际变更**：新增 `tests/e2e/game-lifecycle.e2e.spec.ts`；验证双独立

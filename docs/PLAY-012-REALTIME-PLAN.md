@@ -1,7 +1,7 @@
 # PLAY-012 计划：双人独立搜证闭环与实时能力路线
 
 > 日期：2026-12-09
-> 状态：R1 DONE；R2 Contracts FROZEN；R3+ NOT STARTED
+> 状态：R1 DONE；R2 Contracts FROZEN；R3 Go Adapter DONE；R3 集成/WS/R4 NOT STARTED
 > 边界：ADR-002/004/005/006 已按 Realtime R1 接受；R2 仅冻结契约，不实现
 > WebSocket。Memory、运营后台、PlayerContext 等仍 Proposed，不得冻结。
 
@@ -17,13 +17,13 @@
 
 | 步骤 | 内容 | 状态 |
 | --- | --- | --- |
-| A1 | 新增第二个固定 Demo Clue 和 SearchPoint ID，保持幂等 Seed 固定 ULID 规范 | 计划 |
-| A2 | Seed 中写入 2 clues、2 search points、2 point-clue mappings，且一个 point 对应一个 clue | 计划 |
-| A3 | `validateExistingDemo` 期望计数更新为 2 / 2 / 2；已有旧 Seed 不覆盖，需重建或由维护流程清理后重播 | 计划 |
-| A4 | 更新 Seed 单元/集成测试和 Game Runtime 集成测试，覆盖两个玩家分别搜不同 point | 计划 |
-| A5 | 更新双浏览器 E2E：A 搜 point 1，B 搜 point 2，双方剩余配额为 0，Search 自动进入 Vote | 计划 |
-| A6 | 重置本地 `mysteryverse_e2e` Demo Seed 后完成真实 API / 浏览器验证 | 计划 |
-| A7 | 执行 Go、Database、SQLC、Contracts、Web 和 Playwright 质量门禁 | 计划 |
+| A1 | 新增第二个固定 Demo Clue 和 SearchPoint ID，保持幂等 Seed 固定 ULID 规范 | DONE |
+| A2 | Seed 中写入 2 clues、2 search points、2 point-clue mappings，且一个 point 对应一个 clue | DONE |
+| A3 | `validateExistingDemo` 期望计数更新为 2 / 2 / 2；已有旧 Seed 不覆盖，需重建或由维护流程清理后重播 | DONE |
+| A4 | 更新 Seed 单元/集成测试和 Game Runtime 集成测试，覆盖两个玩家分别搜不同 point | DONE |
+| A5 | 更新双浏览器 E2E：A 搜 point 1，B 搜 point 2，双方剩余配额为 0，Search 自动进入 Vote | DONE |
+| A6 | 重置本地 `mysteryverse_e2e` Demo Seed 后完成真实 API / 浏览器验证 | DONE |
+| A7 | 执行 Go、Database、SQLC、Contracts、Web 和 Playwright 质量门禁 | DONE |
 
 ### 设计约束
 
@@ -40,7 +40,7 @@
 
 - 状态同步已经由 REST Projection 和前端轮询验证。
 - ADR-002/004/005/006 已于 Realtime R1 接受，相关契约已于 Realtime R2 冻结。
-- 当前仍是 REST Projection / 轮询；WebSocket server 与前端同步未实现。
+- 当前业务仍使用 REST Projection / 轮询；Go adapter 可用但尚未接入业务事务后发布。
 - 当前不实现第二套实时状态管理，也不宣称 Exactly-once。
 
 ### 3.2 解阻顺序
@@ -49,8 +49,7 @@
 | --- | --- | --- |
 | R1 | 负责人确认 ADR-002 / 004 / 005 / 006 范围与字段语义 | DONE：DECISION-BASELINE 已更新，状态为 Accepted |
 | R2 | 在 `packages/contracts` 冻结 WS Envelope、`stream`、`stream_id`、`event_seq`、快照和增量语义 | DONE：Contracts check、fixture、生成类型通过；148 definitions |
-| R3 | Go Runtime 增加 Redis Pub/Sub 或 Stream 发布适配和授权 Viewer 快照重建 | TODO |
-| R3 | Go Runtime 增加 Redis Pub/Sub 或 Stream 发布适配和授权 Viewer 快照重建 | Go 单测 / Integration；MySQL 仍是权威 |
+| R3 | Go Runtime 增加 Redis Pub/Sub 或 Stream 发布适配和授权 Viewer 快照重建 | DONE：Go adapter + miniredis tests |
 | R4 | Web 用“先快照、后增量”替换轮询，并保留 REST fallback | Web Vitest / Playwright 重连测试 |
 | R5 | E2E 覆盖断线重连、乱序去重、状态落后补偿和权限投影 | 双 Browser Context + 真实 MySQL |
 | R6 | 等待房聊天单独按 ADR-006 接入，不与游戏事件流混用 | 独立 contract 和测试 |
@@ -70,5 +69,10 @@
 - R2：`packages/contracts` 已将 10 个协议定义提升为 accepted，新增
   `GameControlRequest`，生成 Go/TypeScript/Python 类型和 Registry 副本。
   Contracts check 通过；本轮不实现服务器或前端实时状态。
-- 下一步：R3 必须先设计 Redis 扇出、WebSocket auth/ticket、授权快照接口和
-  增量补偿的 Go 集成测试，再进入 R4 Web reducer。
+- R3：`backend/internal/realtime` 已实现 frozen Envelope 校验、`GameEnvelope` 转换、
+  `RedisFanout`、`mv:realtime:v1:<stream>:<stream_id>` 频道映射和 miniredis
+  Publish/Subscribe 测试；`GameSnapshotProvider` 通过 Game Runtime
+  `Projection + Events` 重建授权快照/增量，并重试保持 seq/state_version 一致。
+  业务事务后自动 fanout、outbox 补偿、WS server、ticket 和 Web reducer 仍未实现。
+- 下一步：R3b 先把 MySQL 事件持久化 commit 后的授权 Envelope 发布与 outbox 补偿
+  接到 Go Runtime，再做 R4 Web snapshot/delta；不得在事务内调用 Redis。

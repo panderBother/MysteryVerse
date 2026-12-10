@@ -1,0 +1,101 @@
+package realtime
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+	"time"
+
+	"github.com/mysteryverse/mysteryverse/backend/internal/contracts"
+	"github.com/mysteryverse/mysteryverse/backend/internal/platform/id"
+	platformredis "github.com/mysteryverse/mysteryverse/backend/internal/platform/redis"
+)
+
+const channelPrefix = "mv:realtime:v1:"
+
+// RedisFanout publishes already-authorized envelopes to a logical Redis
+// Pub/Sub channel. Redis is a lossy transport, never the authority for seq,
+// state or event recovery.
+type RedisFanout struct {
+	client *platformredis.Client
+	ids    id.Generator
+	now    func() time.Time
+}
+
+type PublishedMessage struct {
+	Envelope      contracts.WebSocketEnvelope `json:"envelope"`
+	Channel       string                      `json:"channel"`
+	ReceiverCount int64                       `json:"receiver_count"`
+}
+
+func NewRedisFanout(client *platformredis.Client) *RedisFanout {
+	return &RedisFanout{
+		client: client,
+		ids:    id.ULIDGenerator{},
+		now:    time.Now,
+	}
+}
+
+// PublishEnvelope validates the caller-provided envelope and sends its exact
+// JSON representation. Callers must obtain event_id and seq from MySQL.
+func (f *RedisFanout) PublishEnvelope(
+	ctx context.Context,
+	envelope contracts.WebSocketEnvelope,
+) (PublishedMessage, error) {
+	if f == nil || f.client == nil {
+		return PublishedMessage{}, dependencyError("Redis fanout is unavailable.")
+	}
+	if err := validateEnvelope(envelope); err != nil {
+		return PublishedMessage{}, err
+	}
+	channel, err := ChannelFor(envelope.Stream, string(envelope.StreamID))
+	if err != nil {
+		return PublishedMessage{}, err
+	}
+	payload, err := json.Marshal(envelope)
+	if err != nil {
+		return PublishedMessage{}, dependencyError("The realtime message could not be encoded.")
+	}
+	receiverCount, err := f.client.PublishChannel(ctx, channel, json.RawMessage(payload))
+	if err != nil {
+		return PublishedMessage{}, err
+	}
+	return PublishedMessage{
+		Envelope:      envelope,
+		Channel:       channel,
+		ReceiverCount: receiverCount,
+	}, nil
+}
+
+// Ready emits only connection metadata. It contains no room, game or private
+// data and therefore can be sent before any stream subscription.
+func (f *RedisFanout) Ready(
+	ctx context.Context,
+	connectionID string,
+	payload any,
+) (PublishedMessage, error) {
+	envelope := systemEnvelope(f.now(), payload)
+	envelope.EventID = contracts.EventID(f.ids.New())
+	envelope.StreamID = contracts.Ulid(connectionID)
+	return f.PublishEnvelope(ctx, envelope)
+}
+
+// ChannelFor keeps one logical channel per stream instance. It intentionally
+// does not authorize a subscriber; channel routing is internal and the future
+// WS server must authorize every subscription and payload projection.
+func ChannelFor(stream contracts.WebSocketStream, streamID string) (string, error) {
+	switch stream {
+	case contracts.WebSocketStreamSystem,
+		contracts.WebSocketStreamRoom,
+		contracts.WebSocketStreamRoomChat,
+		contracts.WebSocketStreamGame,
+		contracts.WebSocketStreamAiProgress,
+		contracts.WebSocketStreamAiStream:
+	default:
+		return "", invalidEnvelope("unsupported WebSocket stream")
+	}
+	if strings.TrimSpace(streamID) == "" || id.Validate(streamID) != nil {
+		return "", invalidEnvelope("stream_id must be a valid ULID")
+	}
+	return channelPrefix + string(stream) + ":" + streamID, nil
+}

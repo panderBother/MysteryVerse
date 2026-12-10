@@ -1662,3 +1662,33 @@ Python 类型和 Registry 副本全部通过 Contracts check。
 - AI progress / AI stream 仅冻结字段生命周期，不在当前 MVP 实现门禁内。
 - Memory、运营后台、PlayerContext、完整事件 payload 目录和真实 Provider 政策
   继续受 Proposed ADR / DQ 门禁约束。
+
+---
+
+## 20. Realtime R3 Go Adapter 记录
+
+### 20.1 实现结论
+
+R3 只实现 Go 侧最小适配层，未宣称实时能力完成：
+
+- `backend/internal/realtime` 将已授权的 `runtime.EventView` 转换为
+  ADR-002 frozen `WebSocketEnvelope`，并校验 ULID、stream、seq、schema、
+  timestamp、`game_id` 与 `stream_id` 关系。
+- `RedisFanout` 通过 platform Redis `PublishChannel` 发布到
+  `mv:realtime:v1:<stream>:<stream_id>`；Redis 仅为有损扇出通道，不承载权威
+  seq/state/event。
+- `GameSnapshotProvider` 按调用者调用 Game Runtime `Projection` 与 `Events`
+  重建快照/增量，并检测 `current_seq == event_seq` 和 `state_version` 一致，
+  不一致时重读；不做双向合并，也不缓存跨 viewer 投影。
+- 业务事务后自动 fanout、outbox 补偿、WS server、ticket/auth、慢消费者和
+  双实例集成仍是 R3b/R5 范围。
+
+### 20.2 门禁影响
+
+| 门禁 | 状态 |
+| --- | --- |
+| ADR-002 / ADR-004 | 继续保持 Accepted，本轮未修改语义 |
+| ADR-005 / ADR-006 | 契约已冻结，但 pause/resume HTTP 和 room_chat 广播未实现 |
+| GATE-WS | 不通过 |
+| GATE-GAMESTATE | 不因 adapter primitive 通过 |
+| Exactly-once | 不宣称；Redis 测试为 miniredis unit test，非生产集成 |
