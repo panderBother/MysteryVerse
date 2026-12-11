@@ -7,8 +7,9 @@
 > Realtime R1/R2/R3/R3b/R4A/R4B-1/R4B-2/R4B-3 已完成协议冻结、Go commit 后
 > outbox fanout、ticket + `mvws.v1` 握手、game/room/room_chat 订阅快照、
 > 心跳/背压、授权连接注册表、Redis push bridge 和 Room Runtime
-> room/room_chat 提交后 fanout；RoomPage room/room_chat Web reducer 已接入，
-> GamePage game stream、真实 Redis/API 重连 E2E 仍待后续，GATE-WS 不通过。
+> room/room_chat 提交后 fanout；RoomPage room/room_chat 与 GamePage game Web
+> reducer 已接入，真实 MySQL/Redis/API/GamePage 重连 E2E 已验证；R5 多实例、
+> 控制消息和完整权限补偿仍待后续，GATE-WS 不通过。
 
 ## 1. 状态定义
 
@@ -43,14 +44,14 @@
 | C. 房间创建 | IMPLEMENTED | TESTED（Go HTTP/Service） | 已发布可玩剧本版本 | Demo Seed 的 MySQL/Docker 链路尚未验证 | 有剧本时可创建公开房间 | P1 | 执行 Seed + Room Smoke |
 | D. 房间加入 | IMPLEMENTED | TESTED（Go Unit/HTTP + Web 组件） | 邀请 token、房间状态、Session/CSRF | 短房间码、批量定向邀请通知和真实 MySQL/浏览器 E2E 未验证 | 房主可分享链接；玩家可匿名查看邀请、登录返回并加入 | P1 | 真实 DB/多浏览器 E2E；短房间码后续增强 |
 | E. 房间成员管理 | IMPLEMENTED | TESTED（Go + Web 交互） | 房间成员投影、房主权限 | 断线超时自动转移仍待后续 | 房主可踢人、转移房主和关闭房间 | P1 | 补充多实例/断线自动转移 |
-| F. 房间聊天 | PARTIAL | TESTED（REST + Go fanout + Web Vitest）；WS 契约 FROZEN | 房间成员、限流、room_chat seq | GamePage 未接流；真实 Redis/API/Playwright 重连 NOT VERIFIED | RoomPage 快照 + 增量已接入，WS open 停用轮询 | P2 | R4 Integration / R5 |
+| F. 房间聊天 | PARTIAL | TESTED（REST + Go fanout + Web Vitest + Playwright）；WS 契约 FROZEN | 房间成员、限流、room_chat seq | 多实例、控制消息与完整权限补偿 NOT VERIFIED | RoomPage 快照 + 增量已接入，WS open 停用轮询，closed/retrying 恢复 REST | P2 | R5 |
 | G. 玩家准备 | IMPLEMENTED | TESTED（Go + Web API） | 房间等待状态 | 无自动重连标记 | 玩家可以准备/取消准备 | P1 | 增加断线状态 |
 | H. 游戏开始 | IMPLEMENTED | TESTED（Go Service/HTTP integration） | 全员准备、角色数与玩家数一致 | Demo Seed 真实 DB 启动尚未验证 | 满足条件时房主可开局 | P2 | Docker Stack + Seed Integration |
 | I. 角色分配 | IMPLEMENTED | TESTED（Go） | 可编译剧本、席位快照 | Demo 使用公开角色档案；私密正文未绕过 AAD 门禁 | 玩家可查看自己的身份和公开目标 | P2 | Docker Stack + Seed Integration |
 | J. 游戏阶段管理 | PARTIAL | TESTED（Domain + Go integration）；控制契约 FROZEN | 阶段配置、StateVersion | pause/resume HTTP、Timer Worker 未完成 | 支持阅读完成、房主推进和 HTTP `advance-phase` | P2 | R3 实现 pause/resume 与 Timer |
 | K. 玩家行动 | PARTIAL | TESTED（Go + Web API） | 当前阶段、角色权限 | 质询/讨论等复杂行动未进入当前闭环 | 阅读完成、搜证、投票可操作 | P2 | 先完成当前最小案件闭环 |
 | L. 投票 | IMPLEMENTED | TESTED（Go + Web API） | 投票阶段、投票资格 | 平票重投和复杂组合规则未冻结 | 玩家可提交指控或弃权 | P2 | 保持候选规则，不擅自冻结 DSL |
-| M. 游戏状态同步 | PARTIAL | TESTED（REST + Go fanout + RoomPage Web Vitest）；WS 契约 FROZEN | Projection/Events/seq | GamePage game stream 未实现；真实重连 NOT VERIFIED | Waiting Room 快照/增量已接 React Query，REST fallback 保留 | P2 | GamePage R4 + R5 |
+| M. 游戏状态同步 | PARTIAL | TESTED（REST + Go fanout + Room/GamePage Web Vitest + Playwright）；WS 契约 FROZEN | Projection/Events/seq | 多实例、控制消息与完整权限补偿 NOT VERIFIED | Waiting Room 和 GamePage 快照/增量已接 React Query，REST fallback 保留 | P2 | R5 |
 | N. 胜负判定 | IMPLEMENTED | TESTED（Go） | 投票完成或超时 | 复杂阵营/组合目标未冻结 | 当前支持唯一指认/平票规则 | P2 | 继续使用已实现候选规则 |
 | O. 结算 | IMPLEMENTED | TESTED（Go + Web API） | game_results | AI 点评仍 P1/Blocked | 可查看结果、胜方和揭示角色 | P2 | 端到端截图/回归 |
 | P. 退出与重开 | IMPLEMENTED | TESTED（Unit + Web）；DB Integration SKIPPED | Game Result、Script Version、Room Create | 真实 MySQL Rematch E2E 未验证 | 可创建同剧本版本的新 Room 并重新准备 | P0 | 真实 API/MySQL 验证 |
@@ -233,7 +234,7 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 | Search 自动推进 | VERIFIED / TESTED | B 搜查后所有玩家配额耗尽，Go Runtime 自动进入 vote |
 | 非法行动保护 | VERIFIED / TESTED | Search 阶段非法 vote 被拒绝且 state_version 不变 |
 | 结算 / History / Rematch | VERIFIED / TESTED | 双浏览器完整 lifecycle E2E 继续通过 |
-| Realtime 协议 | CONTRACT FROZEN / GO COMMIT-OUTBOX + R4B-3 FANOUT + R4-WEB ROOM SYNC PARTIAL | ADR-002/004/005/006 Accepted；Redis adapter、snapshot primitive、viewer fanout、outbox 补偿、三流订阅快照、registry + Redis push bridge、room/room_chat 提交后 fanout、RoomPage room/room_chat reducer 已测试；GamePage stream 与真实重连 E2E 未实现 |
+| Realtime 协议 | CONTRACT FROZEN / GO COMMIT-OUTBOX + R4B-3 FANOUT + R4-WEB ROOM/GAME SYNC | ADR-002/004/005/006 Accepted；Redis adapter、snapshot primitive、viewer fanout、outbox 补偿、三流订阅快照、registry + Redis push bridge、room/room_chat 提交后 fanout、RoomPage room/room_chat 与 GamePage game reducer 已测试；真实单实例 room/game 重连 E2E 通过 |
 
 ### 18.2 实现边界
 
@@ -244,8 +245,9 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 - R4B-1/R4B-2/R4B-3 已实现 WS 三流订阅快照、授权 registry、Redis push
   bridge 和 Room Runtime 提交后 room/room_chat fanout；StartCoordinator
   direct room events 暂不发布。RoomPage 已接 room/room_chat 快照 + 增量，
-  REST 仍是权威查询来源，WS open 停用轮询、closed/retrying 恢复轮询；
-  GamePage 仍使用 REST 轮询，未新增 SSE 或第二套状态管理。
+  REST 仍是权威查询来源，WS open 停用轮询、closed/retrying 恢复轮询。
+  GamePage 已接 `game.subscribe` 快照 + 增量，WS open 停用 projection/clues/
+  votes 轮询，closed/retrying 恢复 REST；未新增 SSE 或第二套状态管理。
 - Docker/Compose 与生产环境继续 `NOT VERIFIED`。
 
 ---
@@ -364,9 +366,33 @@ R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链�
 
 ### 23.2 未实现边界
 
-- GamePage 仍使用 REST 轮询，`game.subscribe` 浏览器 reducer 未实现。
+- GamePage `game.subscribe` 快照 + 增量已实现；R5 多实例、控制消息和完整权限补偿仍 `NOT VERIFIED`。
 - 真实 Redis / Go API / Vite / Playwright 加入与断线重连已 VERIFIED；乱序补偿、
   多实例和完整权限补偿 E2E 仍 `NOT VERIFIED`。
 - 没有 `resync.request` / `heartbeat.ping`、Session 撤销广播或
   StartCoordinator direct room event fanout。
 - REST 仍保持权威投影；浏览器不信任 Redis 频道名，不宣称 exactly-once。
+
+---
+
+## 28. Realtime R4 GamePage Integration
+
+### 28.1 已实现能力
+
+| 能力 | 状态 | 证据 |
+| --- | --- | --- |
+| Game subscription client | IMPLEMENTED / TESTED | `GameRealtimeSocket` 携带 `mvws.v1` + ticket 子协议，`server.ready` 后发送 `game.subscribe` |
+| Game snapshot / delta bridge | IMPLEMENTED / TESTED | `GameRealtimeSync` 校验 `stream_id == game_id` 与 snapshot `game_id`，`EventSequencer` 按 `event_id` 去重并检测 seq gap |
+| React Query integration | IMPLEMENTED / TESTED | `useGameRealtime` 快照直接写入 `["game", game_id]`；event / resync 只触发 REST invalidation |
+| GamePage fallback | IMPLEMENTED / TESTED | WS open 停用 projection / clues / votes 轮询；closed / retrying 恢复 REST 轮询 |
+| Private event ACL | IMPLEMENTED / TESTED | `game.clue_found` 为 player scope，只发送给行动者；另一玩家通过 REST invalidation / refresh 补偿 |
+| Playwright integration | IMPLEMENTED / VERIFIED | 真实 MySQL + Redis + Go API/Runtime + Vite；双浏览器独立搜证、B 刷新后搜证、A 关闭 WS 重连和 Search 自动推进通过 |
+
+### 28.2 未实现边界
+
+- 没有显式 `resync.request` / `heartbeat.ping` 客户端控制消息；seq gap 通过
+  断开重连和新 ticket + 快照补偿。
+- 多实例 Realtime、Session 撤销广播、StartCoordinator direct room event
+  fanout、完整权限补偿矩阵仍为 `NOT VERIFIED`。
+- REST / Go Runtime 仍是权威状态源；WS 只是缓存加速和增量通知，客户端不信任
+  Redis 频道名，不宣称 exactly-once；GATE-WS 不通过。

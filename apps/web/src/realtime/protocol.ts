@@ -1,4 +1,5 @@
 import type { RoomMessage, RoomProjection, Timestamp } from "../generated/contracts";
+import type { GameProjection } from "../features/game/api";
 
 export const REALTIME_PROTOCOL_VERSION = "mvws.v1";
 export const TICKET_SUBPROTOCOL_PREFIX = "mvws.ticket.";
@@ -62,6 +63,27 @@ export interface RoomChatSnapshotPayload {
   has_more: boolean;
 }
 
+export interface GameEventView {
+  event_id: string;
+  event_type: string;
+  stream: "game";
+  stream_id: string;
+  seq: number;
+  schema_version: number;
+  game_id: string;
+  timestamp: Timestamp;
+  payload: Record<string, unknown>;
+}
+
+export interface GameSnapshotPayload {
+  projection: GameProjection;
+  events: GameEventView[];
+  current_seq: number;
+  state_version: number;
+  has_more: boolean;
+  requires_snapshot: boolean;
+}
+
 export interface RealtimeSubscriptionRequest {
   event_type: "room.subscribe" | "room_chat.subscribe";
   schema_version: 1;
@@ -69,6 +91,17 @@ export interface RealtimeSubscriptionRequest {
     room_id: string;
     last_room_seq?: number;
     last_chat_seq?: number;
+    protocol_version: typeof REALTIME_PROTOCOL_VERSION;
+  };
+}
+
+export interface GameSubscriptionRequest {
+  event_type: "game.subscribe";
+  schema_version: 1;
+  payload: {
+    game_id: string;
+    last_game_seq?: number;
+    last_state_version?: number;
     protocol_version: typeof REALTIME_PROTOCOL_VERSION;
   };
 }

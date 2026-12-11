@@ -31,6 +31,7 @@ import {
   submitVote,
   type ActionResult,
 } from "../../features/game/api";
+import { useGameRealtime, type RealtimeStatus } from "../../realtime";
 import { toAppError } from "../../lib/errors";
 import { createUlid } from "../../lib/ulid";
 
@@ -44,13 +45,20 @@ export function GamePage(): React.JSX.Element {
   const [rematchError, setRematchError] = useState<string | null>(null);
   // 同一次进入结算页期间复用幂等键：网络重试/重复点击不会创建第二个房间。
   const rematchIdempotencyKeyRef = useRef(createUlid());
+  const realtimeStatusRef = useRef<RealtimeStatus>("idle");
 
   const projection = useQuery({
     queryKey: ["game", gameId, "projection"],
     queryFn: () => getGameProjection(gameId),
     enabled: gameId.length > 0,
     retry: false,
-    refetchInterval: 2_500,
+    refetchInterval: () => (realtimeStatusRef.current === "open" ? false : 2_500),
+  });
+  useGameRealtime({
+    gameID: gameId,
+    roomID: projection.data?.room_id,
+    enabled: gameId.length > 0 && projection.isSuccess,
+    statusRef: realtimeStatusRef,
   });
   const role = useQuery({
     queryKey: ["game", gameId, "role"],
@@ -62,7 +70,7 @@ export function GamePage(): React.JSX.Element {
     queryKey: ["game", gameId, "clues"],
     queryFn: () => getClues(gameId),
     enabled: projection.isSuccess,
-    refetchInterval: 5_000,
+    refetchInterval: () => (realtimeStatusRef.current === "open" ? false : 5_000),
   });
   const searchPoints = useQuery({
     queryKey: ["game", gameId, "search-points"],
@@ -74,7 +82,7 @@ export function GamePage(): React.JSX.Element {
     queryKey: ["game", gameId, "votes", projection.data?.phase.key],
     queryFn: () => getVotes(gameId),
     enabled: projection.data?.phase.type === "vote",
-    refetchInterval: 2_000,
+    refetchInterval: () => (realtimeStatusRef.current === "open" ? false : 2_000),
   });
   const result = useQuery({
     queryKey: ["game", gameId, "result"],

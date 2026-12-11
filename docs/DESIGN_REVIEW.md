@@ -1928,3 +1928,41 @@ StartCoordinator direct room event fanout、多实例部署、乱序去重与状
 | GATE-GAMESTATE | 不通过：未改变权威状态语义 |
 | Exactly-once | 不宣称；客户端按 `event_id` 去重并用 REST / 快照补偿 |
 | 生产 Realtime | NOT VERIFIED：真实服务为本地手工集成，非生产部署或多实例 |
+
+
+## 28. Realtime R4 GamePage Integration 边界审查
+
+### 28.1 实现结论
+
+GamePage 已接入“先快照、后增量、REST 权威补偿”：
+
+- 连接流程复用 Session + CSRF ticket、`mvws.v1` + `mvws.ticket.<token>` 子
+  协议、`server.ready` 和 `game.subscribe`。
+- 快照由 Go Game Runtime `Projection + Events` 重建并写入 React Query；
+  game 增量只触发 `["game", game_id]` REST invalidation。
+- WS open 时停用 projection / clues / votes 轮询；closed / retrying 恢复
+  REST fallback。seq gap、断开或 ticket 失败按指数退避重新取 ticket 和建连。
+- `game.clue_found` 等 player-scope 私有事件只发送给行动者；另一玩家通过
+  REST invalidation / refresh 获取各自可见投影。
+
+真实 MySQL、Redis、Go API/Runtime、Vite 和双 Browser Context Playwright 已
+覆盖双方独立搜证、B 显式刷新后获取最新状态并完成搜证、A 关闭 WS 后重连、
+以及 Search 配额耗尽后自动推进。
+
+### 28.2 明确边界
+
+本轮不新增第二套状态源，不改写 REST DTO 权威语义，不宣称 exactly-once。
+显式 `resync.request` / `heartbeat.ping`、Session 撤销广播、StartCoordinator
+direct room event fanout、多实例部署和完整权限补偿 E2E 仍缺失；seq gap 当前
+通过断开重连与新快照补偿。
+
+### 28.3 门禁与风险
+
+| 项目 | 结论 |
+| --- | --- |
+| ADR-002 / 004 / 005 / 006 | 保持 Accepted，本轮未修改语义 |
+| DQ / Proposed ADR | 保持不变 |
+| GATE-WS | 不通过：缺控制消息、多实例验证、Session 撤销和完整 R5 E2E |
+| GATE-GAMESTATE | 不通过：未改变权威状态语义 |
+| Exactly-once | 不宣称；客户端按 `event_id` 去重并用 REST / 快照补偿 |
+| 生产 Realtime | NOT VERIFIED：真实服务为本地手工集成，非生产部署或多实例 |

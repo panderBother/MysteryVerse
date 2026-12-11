@@ -34,6 +34,7 @@ export interface GamePlayer {
 
 export interface GameProjection {
   game_id: GameID;
+  room_id: string;
   game_type: string;
   status: "running" | "paused" | "completed" | "aborted";
   state_version: number;

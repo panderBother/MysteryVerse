@@ -42,6 +42,7 @@ type PlayerView struct {
 
 type Projection struct {
 	GameID             string         `json:"game_id"`
+	RoomID             string         `json:"room_id"`
 	GameType           string         `json:"game_type"`
 	Status             string         `json:"status"`
 	StateVersion       uint64         `json:"state_version"`

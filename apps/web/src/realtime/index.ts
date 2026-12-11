@@ -1,6 +1,7 @@
-import { useRoomRealtime } from "./use_room_realtime";
-
-export { useRoomRealtime };
+export { useGameRealtime } from "./use_game_realtime";
+export { GameRealtimeSocket } from "./game_client";
+export { GameRealtimeSync } from "./game_sync";
+export { useRoomRealtime } from "./use_room_realtime";
 export { EventSequencer, type SequenceAcceptResult } from "./sequencer";
 export {
   RealtimeSocket,
@@ -10,5 +11,4 @@ export {
   type RealtimeSocketLike,
   type RealtimeStatus,
 } from "./client";
-export { RoomRealtimeSync } from "./room_sync";
 export * from "./protocol";

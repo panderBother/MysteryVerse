@@ -1077,8 +1077,8 @@ deadline 可触发推进。客户端不能提交阶段序号、事件、身份�
 - 鉴权/权限：`game_player`；必须已加入当前 game。
 - 请求字段：Path `game_id`；Query `include=state,players,actions,my_role`。
 - 请求示例：`GET /api/v1/games/01J9Z3K4M7Q2R8T5V6W1X10000/projection?include=state,players,actions`
-- 响应结构：`game_id`、`game_type`、`state_version`、`event_seq`、`viewer`、`phase`、`players`、`public_state`、`private_state`、`available_actions`。
-- 响应示例：`{"data":{"game_id":"01J9Z3K4M7Q2R8T5V6W1X10000","game_type":"script_murder","state_version":17,"event_seq":184,"viewer":{"player_id":"01J9Z3K4M7Q2R8T5V6W1X40000","role_id":"01J9Z3K4M7Q2R8T5V6W1XD0000"},"phase":{"key":"search_round_1","deadline_at":"2026-11-20T20:08:00Z"},"players":[{"player_id":"01J9Z3K4M7Q2R8T5V6W1X40000","seat_no":1,"status":"active"}],"public_state":{"progress":{"searched":2,"required":6}},"private_state":{"search_quota":1},"available_actions":["search","chat","dm_hint"]}}`
+- 响应结构：`game_id`、`room_id`、`game_type`、`state_version`、`event_seq`、`viewer`、`phase`、`players`、`public_state`、`private_state`、`available_actions`。
+- 响应示例：`{"data":{"game_id":"01J9Z3K4M7Q2R8T5V6W1X10000","room_id":"01J9Z3K4M7Q2R8T5V6W1X20000","game_type":"script_murder","state_version":17,"event_seq":184,"viewer":{"player_id":"01J9Z3K4M7Q2R8T5V6W1X40000","role_id":"01J9Z3K4M7Q2R8T5V6W1XD0000"},"phase":{"key":"search_round_1","deadline_at":"2026-11-20T20:08:00Z"},"players":[{"player_id":"01J9Z3K4M7Q2R8T5V6W1X40000","seat_no":1,"status":"active"}],"public_state":{"progress":{"searched":2,"required":6}},"private_state":{"search_quota":1},"available_actions":["search","chat","dm_hint"]}}`
 - 权限规则：只返回当前 viewer 可见字段；角色私密信息只对本人；房主不自动获得他人私密视图。
 - 错误码：`GAME_NOT_FOUND`、`GAME_NOT_STARTED`、`NOT_GAME_PLAYER`、`GAME_ALREADY_ENDED`。
 - 幂等性：GET 安全可重试。
@@ -1743,8 +1743,9 @@ R4B-2 / R4 Web 当前实现边界：
   快照仍为补偿来源。StartCoordinator 在 Game Runtime 事务内直接写入的 room
   事件暂不经该 publisher 发布。Game Runtime 的 viewer-directed outbox fanout
   仍是 game 持续推送来源。
-- RoomPage 已实现 room / room_chat reducer；GamePage game reducer、
-  `resync.request` / `heartbeat.ping` 控制消息和 Session 撤销广播仍未实现。
+- RoomPage 已实现 room / room_chat reducer；GamePage 已实现 game 快照/增量
+  reducer。`resync.request` / `heartbeat.ping` 控制消息和 Session 撤销广播
+  仍未实现。
 - WebSocket 快照必须由权威 Runtime 重建；Redis 不是快照或权威状态源。客户端
   仍需以 MySQL/REST 投影为补偿依据。
 - 本节实现边界不改变已冻结契约；GATE-WS 不因 R4B-2 / R4B-3 / R4 Web 通过。
@@ -1864,8 +1865,9 @@ R4B-2 实现返回按 `chat_seq` 边界重建的 `room_chat.snapshot`：消息�
 
 R4A 实现要求：服务端先校验 ticket 的 `game_id` 与消息 `game_id` 完全一致，
 再调用 Game Runtime `Projection + Events` 重建授权快照。当前实现返回完整
-`game.snapshot`，不通过 WebSocket 直接转发 Redis 原始事件；`room.subscribe`
-和增量补偿仍由后续任务实现。
+`game.snapshot`，不通过 WebSocket 直接转发 Redis 原始事件；GamePage 浏览器
+已实现快照写入 React Query、增量 REST invalidation、seq gap 重连和 REST
+fallback。持续增量由授权 viewer-directed outbox fanout 提供。
 
 #### 8.3.4 `resync.request`
 

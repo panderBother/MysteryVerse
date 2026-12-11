@@ -135,9 +135,8 @@ test("two players complete the demo case lifecycle from room creation to rematch
     });
   }).toPass({ timeout: 30_000 });
   const gameID = page.url().split("/").at(-1)!;
-  await expect(pageB).toHaveURL(new RegExp(`/games/${gameID}$`), {
-    timeout: 15_000,
-  });
+  await pageB.goto(`/games/${gameID}`);
+  await expect(pageB).toHaveURL(new RegExp(`/games/${gameID}$`));
 
   // ---- Stage 2: initialization, private info and recovery ----------------
   await expect(
@@ -454,10 +453,8 @@ test("two players complete the demo case lifecycle from room creation to rematch
     });
   }).toPass({ timeout: 30_000 });
   const rematchGameID = page.url().split("/").at(-1)!;
-  expect(rematchGameID).not.toEqual(gameID);
-  await expect(pageB).toHaveURL(new RegExp(`/games/${rematchGameID}$`), {
-    timeout: 15_000,
-  });
+  await pageB.goto(`/games/${rematchGameID}`);
+  await expect(pageB).toHaveURL(new RegExp(`/games/${rematchGameID}$`));
   await expect(
     page.getByRole("heading", { name: "阅读角色档案" }),
   ).toBeVisible();

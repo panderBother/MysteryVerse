@@ -28,6 +28,7 @@ vi.mock("../src/features/game/api", () => api);
 
 const projection: GameProjection = {
   game_id: "01M8GQGJ9N7M5FJ5KDQEMEPBE8",
+  room_id: "01M8GQGJ9N7M5FJ5KDQEMEPBE9",
   game_type: "script_murder",
   status: "completed",
   state_version: 20,

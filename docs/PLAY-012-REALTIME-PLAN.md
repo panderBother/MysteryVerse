@@ -4,7 +4,7 @@
 > 状态：R1 DONE；R2 Contracts FROZEN；R3 Go Adapter DONE；R3b Go Runtime Outbox
 > Fanout DONE；R4A Ticket + `mvws.v1` Game Snapshot DONE；R4B-1 房间/聊天订阅快照 +
 > 心跳/背压 DONE；R4B-2 连接注册表 + Redis 订阅推送桥接 DONE；R4B-3 room / room_chat
-> publisher DONE；R4 Web Room Sync Integration DONE；GamePage game stream NOT STARTED；R5 NOT STARTED
+> publisher DONE；R4 Web Room Sync Integration DONE；R4 GamePage game stream DONE；R5 NOT STARTED
 > 边界：ADR-002/004/005/006 已按 Realtime R1 接受；R2 仅冻结契约，不实现
 > WebSocket。Memory、运营后台、PlayerContext 等仍 Proposed，不得冻结。
 
@@ -63,7 +63,7 @@
 | R3b | Game Runtime commit 后授权 Viewer fanout + MySQL outbox 补偿 | DONE：Go integration + miniredis viewer fanout |
 | R4A | Ticket / `mvws.v1` 握手授权 / `game.subscribe -> game.snapshot` | DONE：Go ticket + WebSocket tests；GATE-WS 不通过 |
 | R4B | 房间与聊天流、连接注册表、心跳、持续推送和背压 | PARTIAL：R4B-1 快照/心跳/背压 DONE；R4B-2 registry + Redis push bridge DONE；R4B-3 room/room_chat 提交后 fanout DONE；StartCoordinator direct events 待补；RoomPage 快照/增量 reducer PARTIAL |
-| R4 | Web 用“先快照、后增量”替换轮询，并保留 REST fallback | PARTIAL：RoomPage room/room_chat 客户端与 Vitest DONE；真实 MySQL/Redis/API/Playwright 加入与断线重连 E2E DONE；GamePage game stream NOT STARTED |
+| R4 | Web 用“先快照、后增量”替换轮询，并保留 REST fallback | DONE：RoomPage room/room_chat 与 GamePage game 客户端/Vitest DONE；真实 MySQL/Redis/API/Playwright 加入、断线重连、GamePage 快照/增量/重连 E2E DONE；R5 仍单独验收 |
 | R5 | E2E 覆盖断线重连、乱序去重、状态落后补偿和权限投影 | 双 Browser Context + 真实 MySQL |
 | R6 | 等待房聊天单独按 ADR-006 接入，不与游戏事件流混用 | 独立 contract 和测试 |
 
@@ -122,7 +122,7 @@
   RoomPage 在 WS open 时停用原轮询；REST 仍为权威查询来源，WS 快照/事件只
   更新或失效 React Query 缓存。Web Vitest 覆盖订阅、快照、去重、gap 重连、
   退避和 dispose。真实 MySQL/Redis/API/Playwright 加入与断线重连 E2E 已通过；
-  GamePage game stream 仍未实现。
+  GamePage game stream 已在 R4 GamePage 轮完成。
 - R4 Web Integration：真实 MySQL + Redis 7.2.7 + Go API + Realtime Runtime +
   Vite 环境中，Playwright 两个 Browser Context 验证 A 创建房间、B 通过邀请
   加入后 A 无 REST 轮询仍能看到成员；关闭 A 的 WS 后客户端重新取 ticket 并
@@ -130,5 +130,13 @@
   本轮发现并修复两个真实集成缺陷：浏览器必须同时提供 `mvws.v1` 和
   `mvws.ticket.<token>` 子协议；Gorilla Upgrader 需使用服务端 Origin 白名单
   结果，避免默认同源校验拒绝 Vite 到 Runtime 的合法跨端口 Origin。
-- 下一步：实现 GamePage `game.subscribe` 快照/增量；不得让浏览器直接信任
-  Redis 频道名。
+- R4 GamePage：新增 `GameRealtimeSocket`、`GameRealtimeSync` 和
+  `useGameRealtime`。GamePage 在 WS open 时停用 projection / clues / votes
+  轮询，closed / retrying 时恢复 REST fallback；`game.subscribe` 携带
+  `room_id + game_id + last_game_seq`，快照写入 React Query，增量按
+  `event_id` 去重、`seq` gap 触发重连快照。`game.clue_found` 等 player-scope
+  私有事件只发给行动者；另一玩家通过 REST invalidation / refresh 补偿。
+  Playwright 双浏览器覆盖 A/B 独立搜证、B 显式刷新后搜证、A 关闭 WS 重连和
+  Search 自动推进。REST 与 Go Runtime 仍是权威状态源，不宣称 exactly-once。
+- 下一步：进入 R5，补多实例、`resync.request` / `heartbeat.ping`、
+  StartCoordinator direct room event fanout、Session 撤销和完整权限补偿 E2E；

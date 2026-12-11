@@ -394,6 +394,7 @@ func (s *Service) Projection(
 
 	return Projection{
 		GameID:       session.ID,
+		RoomID:       session.RoomID,
 		GameType:     session.GameType,
 		Status:       string(state.Status),
 		StateVersion: session.StateVersion,
