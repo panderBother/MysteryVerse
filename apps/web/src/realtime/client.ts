@@ -23,7 +23,10 @@ export interface RealtimeSocketLike {
   ): void;
 }
 
-export type RealtimeSocketFactory = (url: string, protocols: string) => RealtimeSocketLike;
+export type RealtimeSocketFactory = (
+  url: string,
+  protocols: string | string[],
+) => RealtimeSocketLike;
 
 export async function issueRealtimeTicket(input: RealtimeTicketRequest): Promise<RealtimeTicket> {
   return http.post<RealtimeTicket>("/realtime/tickets", input);
@@ -102,7 +105,10 @@ export class RealtimeSocket {
 
     const factory: RealtimeSocketFactory =
       options.socketFactory ?? ((url, protocols) => new WebSocket(url, protocols));
-    this.socket = factory(this.wsURL, `${TICKET_SUBPROTOCOL_PREFIX}${this.ticket}`);
+    this.socket = factory(this.wsURL, [
+      REALTIME_PROTOCOL_VERSION,
+      `${TICKET_SUBPROTOCOL_PREFIX}${this.ticket}`,
+    ]);
 
     this.socket.addEventListener("open", () => {
       if (!this.closed) {

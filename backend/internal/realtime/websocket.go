@@ -144,10 +144,13 @@ func (s *WebSocketServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// We have already applied the configured origin allowlist above. Gorilla's
+	// default same-host check would otherwise reject the approved Web origin.
 	upgrader := websocket.Upgrader{
 		Subprotocols:    []string{ProtocolVersion},
 		ReadBufferSize:  4096,
 		WriteBufferSize: 4096,
+		CheckOrigin:     func(*http.Request) bool { return true },
 	}
 	connectionID := s.ids.New()
 	conn, err := upgrader.Upgrade(w, r, http.Header{

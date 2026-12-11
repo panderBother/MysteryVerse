@@ -1889,3 +1889,42 @@ exactly-once，GATE-WS 不通过。
 | GATE-GAMESTATE | 不通过：未改变权威状态语义 |
 | Exactly-once | 不宣称；客户端按 `event_id` 去重并用 REST / 快照补偿 |
 | 生产 Realtime | NOT VERIFIED：本机无 Docker；真实 Redis / MySQL / 多实例 WS 部署未验证 |
+
+
+## 27. Realtime R4 Web Integration 边界审查
+
+### 27.1 集成结论
+
+真实 MySQL `mysteryverse_e2e`、Redis 7.2.7、Go API `:8080`、Realtime Runtime
+`:8081` 和 Vite `:5173` 环境中，Playwright 双 Browser Context 已验证：
+
+- A 创建房间后建立授权 room / room_chat WebSocket。
+- B 通过邀请加入后，A 在 WS open 且 REST 轮询停用时立即看到成员更新。
+- 关闭 A 的 WebSocket 后，客户端重新请求 ticket 并建立第二个连接。
+- B Ready 后，A 在重连后的 room stream 中看到 `1 已准备`。
+
+集成过程修复两个真实缺陷：
+
+1. 浏览器 WebSocket 握手必须同时提供 `mvws.v1` 与 `mvws.ticket.<token>`；
+   只发送 ticket 子协议会被服务端协议检查拒绝。
+2. Go 先用自己的 Origin 白名单校验后，还必须显式禁用 Gorilla Upgrader 的默认
+   同源检查；否则 Vite 到 Runtime 的合法跨端口 Origin 会收到 403。
+
+### 27.2 明确边界
+
+本轮只将 Waiting Room room / room_chat 推到真实单实例集成验证。GamePage
+`game.subscribe`、`resync.request` / `heartbeat.ping`、Session 撤销广播、
+StartCoordinator direct room event fanout、多实例部署、乱序去重与状态落后
+补偿完整 E2E 仍未完成。REST DTO 保持权威投影，浏览器不信任 Redis 频道名，
+不宣称 exactly-once，GATE-WS 不通过。
+
+### 27.3 门禁与风险
+
+| 项目 | 结论 |
+| --- | --- |
+| ADR-002 / 004 / 005 / 006 | 保持 Accepted，本轮未修改语义 |
+| DQ / Proposed ADR | 保持不变 |
+| GATE-WS | 不通过：缺 GamePage stream、控制消息、多实例验证和完整 R5 E2E |
+| GATE-GAMESTATE | 不通过：未改变权威状态语义 |
+| Exactly-once | 不宣称；客户端按 `event_id` 去重并用 REST / 快照补偿 |
+| 生产 Realtime | NOT VERIFIED：真实服务为本地手工集成，非生产部署或多实例 |

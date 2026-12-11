@@ -727,31 +727,40 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     direct event fanout 与 Web reducer 缺失；GATE-WS 不通过。
 
 - `REALTIME-R4-WEB`：Waiting Room room / room_chat 浏览器快照 + 增量同步。
-  - **状态**：`PARTIAL`；RoomPage 已接入，GamePage game stream、真实多实例
-    与 Playwright 重连 E2E 未完成；不宣称 GATE-WS 通过。
+  - **状态**：`PARTIAL`；RoomPage 已接入且真实 MySQL/Redis/API/Playwright 加入与
+    断线重连 E2E 已通过。GamePage game stream、多实例和完整权限补偿 E2E
+    仍未完成；不宣称 GATE-WS 通过。
   - **Decision**：Go Runtime / REST DTO 仍是权威投影；WebSocket 只提供授权
     快照和 at-least-once 增量，浏览器按 `event_id` 去重，检测 seq gap 后通过
     REST invalidation / 重连快照补偿。不创建第二套状态源，不使用 Redis 频道名
     做客户端权限，不宣称 exactly-once。
   - **实际变更**：`apps/web/src/realtime/protocol.ts`、`sequencer.ts`、
     `client.ts`、`room_sync.ts`、`use_room_realtime.ts`、`index.ts`，
-    `apps/web/src/pages/room/RoomPage.tsx`，以及 client / sequencer / room_sync
-    Vitest。
+    `apps/web/src/pages/room/RoomPage.tsx`，client / sequencer / room_sync
+    Vitest；R4 Integration 增加 `backend/internal/realtime/websocket.go`、
+    `apps/web/src/realtime/client.ts` 和
+    `tests/e2e/room-realtime.e2e.spec.ts`。
   - **实现语义**：RoomPage joined 后获取 realtime ticket，`mvws.v1` 握手，
     `server.ready` 后发送 `room.subscribe` / `room_chat.subscribe`。快照直接
     写入 React Query 缓存；room 事件与聊天增量触发 REST invalidation。WS
     open 时停用原 3s / 2s / 2.5s 轮询，closed / retrying 时自动恢复 REST
-    fallback；ticket 与连接失败按 1s 起步、15s 封顶退避重连。
+    fallback；ticket 与连接失败按 1s 起步、15s 封顶退避重连。浏览器现在
+    同时发送 `mvws.v1` 与 `mvws.ticket.<token>` 子协议；服务端已先执行 Origin
+    白名单，再禁用 Gorilla 默认同源检查，避免合法 Vite -> Runtime 跨端口
+    Origin 被 403。
   - **明确未实现**：GamePage `game.subscribe`、`resync.request` /
     `heartbeat.ping`、Session 撤销广播、StartCoordinator direct room event
-    fanout、真实 Redis / MySQL / 多实例验证和 Playwright 断线重连 E2E。
-  - **测试命令**：`npm run lint`、`npm run typecheck`、
-    `npm run format:check`、`npm run test:run`、`npm run build`。
+    fanout、多实例验证和乱序/状态落后完整 E2E。
+  - **测试命令**：`npm --workspace @mysteryverse/web run lint / typecheck /
+    format:check / test:run / build`、`go vet ./...`、`go test ./...`、
+    `npx playwright test tests/e2e/room-realtime.e2e.spec.ts --reporter=line`。
   - **测试结果**：Web lint / typecheck / prettier / build PASS；Vitest
-    13 files、75 tests PASS。真实 Redis / API / Playwright E2E
-    `NOT VERIFIED`。本轮未修改 Go / SQL / Contracts，相关检查不触发。
-  - **剩余风险**：WS 只覆盖 Waiting Room；重连后新 ticket 的竞态、多实例
-    推送和 GamePage 权限快照仍需 R4 Integration / R5；GATE-WS 不通过。
+    13 files、75 tests PASS；Go vet / 全量 tests PASS；真实 MySQL + Redis
+    7.2.7 + Go API + Realtime Runtime + Vite 环境下 Playwright 1 passed。
+    E2E 覆盖 A 创建房间、B 邀请加入、A 在 WS-only 状态看到 B、关闭 A socket、
+    新 ticket + 新 WS 连接、B Ready 后 A 看到 `1 已准备`。
+  - **剩余风险**：WS 只覆盖 Waiting Room；多实例推送、GamePage 权限快照、
+    控制消息和 R5 乱序/状态落后补偿仍需后续验证；GATE-WS 不通过。
 
 - `PLAY-008`：两浏览器完整 Playwright 闭环。
   - **状态**：`DONE`；真实 MySQL/API/浏览器闭环已验证，Docker/Compose 仍不在本轮范围。

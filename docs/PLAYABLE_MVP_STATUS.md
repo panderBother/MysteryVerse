@@ -360,12 +360,13 @@ R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链�
 | Sequence handling | IMPLEMENTED / TESTED | bounded `event_id` 去重、连续 seq、duplicate / stale / gap 状态 |
 | Reconnect | IMPLEMENTED / TESTED | gap / close / ticket 失败指数退避，1s 起步、15s 封顶，dispose 停止 |
 | React Query bridge | IMPLEMENTED / TESTED | RoomPage 快照直接写缓存，增量触发 REST invalidation；WS open 停用轮询，closed/retrying 恢复 |
+| Room integration | IMPLEMENTED / VERIFIED | 真实 MySQL + Redis 7.2.7 + Go API/Runtime + Vite；Playwright 验证 B 加入、A WS-only 更新、socket 断开重连和 B Ready 推送 |
 
 ### 23.2 未实现边界
 
 - GamePage 仍使用 REST 轮询，`game.subscribe` 浏览器 reducer 未实现。
-- 真实 Redis / Go API / Vite / Playwright 断线重连、乱序补偿和多实例验证为
-  `NOT VERIFIED`。
+- 真实 Redis / Go API / Vite / Playwright 加入与断线重连已 VERIFIED；乱序补偿、
+  多实例和完整权限补偿 E2E 仍 `NOT VERIFIED`。
 - 没有 `resync.request` / `heartbeat.ping`、Session 撤销广播或
   StartCoordinator direct room event fanout。
 - REST 仍保持权威投影；浏览器不信任 Redis 频道名，不宣称 exactly-once。
