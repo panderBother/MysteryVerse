@@ -16,7 +16,9 @@ import (
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/httpserver"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/logging"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/ratelimit"
+	platformredis "github.com/mysteryverse/mysteryverse/backend/internal/platform/redis"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/secret"
+	"github.com/mysteryverse/mysteryverse/backend/internal/realtime"
 	"github.com/mysteryverse/mysteryverse/backend/internal/rematch"
 	"github.com/mysteryverse/mysteryverse/backend/internal/room"
 	"github.com/mysteryverse/mysteryverse/backend/internal/script"
@@ -68,6 +70,15 @@ func main() {
 		room.NewStartCoordinator(),
 		cipher,
 	)
+	redisClient, redisErr := platformredis.Open(ctx, cfg.Redis)
+	if redisErr == nil {
+		defer func() { _ = redisClient.Close() }()
+		gameRuntime.SetRealtimePublisher(realtime.NewRedisFanout(redisClient))
+		logger.Info("realtime redis fanout enabled")
+	} else {
+		logger.Warn("realtime redis unavailable; outbox will compensate", "error", redisErr)
+	}
+
 	gameHandler := gameruntime.NewHandler(gameRuntime)
 	rematchService := rematch.New(repository, roomService)
 	rematchHandler := rematch.NewHandler(rematchService)

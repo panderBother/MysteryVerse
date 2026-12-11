@@ -567,6 +567,37 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     本轮 Redis 测试使用 miniredis，不是生产 Redis 部署验证。
 
 
+- `REALTIME-R3B`：MySQL 事件 commit 后授权 Redis 扇出与 Outbox 补偿。
+  - **状态**：`DONE`；仅 Go Runtime + Redis adapter + outbox 补偿，不实现
+    WebSocket server、ticket/auth 或 Web reducer；GATE-WS 仍不通过。
+  - **Decision**：MySQL / Game Runtime 继续唯一权威；Redis 为非权威、有损、
+    at-least-once 传输；不宣称 exactly-once；不修改 DQ / Proposed ADR。
+  - **实际变更**：
+    `backend/internal/game/runtime/outbox.go`、`service.go`、`helpers.go`、
+    `actions.go`、`control.go`、`service_integration_test.go`；
+    `backend/internal/realtime/fanout.go`、`realtime_test.go`；
+    `backend/internal/storage/queries/outbox.sql`、`repository.go` 和 SQLC
+    生成文件；`backend/cmd/api/main.go`、`backend/cmd/worker/main.go`；
+    `docs/TASKS.md`、`docs/PLAY-012-REALTIME-PLAN.md`、
+    `docs/PLAYABLE_MVP_STATUS.md`、`docs/DESIGN_REVIEW.md`。
+  - **实现语义**：每个权威 game event 在同事务写入 `outbox_events`；DB commit
+    后按 active viewer 调用 `Events` 投影，并发布到 viewer-directed channel
+    `mv:realtime:v1:game:<game_id>:viewer:<viewer_user_id>`。Start / action /
+    pause / resume / player exit / timer tick 在 commit 后同步尝试发布；失败
+    不回滚业务事务。Redis 不可用时 outbox 保持 pending，由 worker
+    `DispatchPendingRealtimeOutbox` 补偿；payload 失效最多 5 次后标记 failed。
+  - **测试命令**：`go build ./...`、`go vet ./...`、
+    `go test ./... -count=1`、SQLC generate + 生成文件一致性检查。
+  - **测试结果**：Go build / vet / 全量 tests PASS；`internal/realtime` 10
+    tests PASS（含 viewer channel 与 miniredis viewer fanout）；runtime
+    integration 验证 Start 后 outbox `published=4 / pending=0 / failed=0` 且
+    publisher 收到事件；SQLC 生成物无漂移。
+  - **验收证据**：`go test ./internal/realtime -v`、
+    `go test ./internal/game/runtime -count=1 -v`、SQLC generate 对比 PASS。
+  - **剩余风险**：无 WebSocket server、ticket/auth、订阅授权、背压、慢消费者、
+    room_chat、R4 Web snapshot/delta reducer 和真实 Redis / 多实例部署验证；
+    at-least-once 交付需客户端 `event_id` 去重和快照补偿。
+
 - `PLAY-008`：两浏览器完整 Playwright 闭环。
   - **状态**：`DONE`；真实 MySQL/API/浏览器闭环已验证，Docker/Compose 仍不在本轮范围。
   - **实际变更**：新增 `tests/e2e/game-lifecycle.e2e.spec.ts`；验证双独立

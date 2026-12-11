@@ -1,7 +1,7 @@
 # PLAY-012 计划：双人独立搜证闭环与实时能力路线
 
 > 日期：2026-12-09
-> 状态：R1 DONE；R2 Contracts FROZEN；R3 Go Adapter DONE；R3 集成/WS/R4 NOT STARTED
+> 状态：R1 DONE；R2 Contracts FROZEN；R3 Go Adapter DONE；R3b Go Runtime Outbox Fanout DONE；WS/R4 NOT STARTED
 > 边界：ADR-002/004/005/006 已按 Realtime R1 接受；R2 仅冻结契约，不实现
 > WebSocket。Memory、运营后台、PlayerContext 等仍 Proposed，不得冻结。
 
@@ -50,6 +50,7 @@
 | R1 | 负责人确认 ADR-002 / 004 / 005 / 006 范围与字段语义 | DONE：DECISION-BASELINE 已更新，状态为 Accepted |
 | R2 | 在 `packages/contracts` 冻结 WS Envelope、`stream`、`stream_id`、`event_seq`、快照和增量语义 | DONE：Contracts check、fixture、生成类型通过；148 definitions |
 | R3 | Go Runtime 增加 Redis Pub/Sub 或 Stream 发布适配和授权 Viewer 快照重建 | DONE：Go adapter + miniredis tests |
+| R3b | Game Runtime commit 后授权 Viewer fanout + MySQL outbox 补偿 | DONE：Go integration + miniredis viewer fanout |
 | R4 | Web 用“先快照、后增量”替换轮询，并保留 REST fallback | Web Vitest / Playwright 重连测试 |
 | R5 | E2E 覆盖断线重连、乱序去重、状态落后补偿和权限投影 | 双 Browser Context + 真实 MySQL |
 | R6 | 等待房聊天单独按 ADR-006 接入，不与游戏事件流混用 | 独立 contract 和测试 |
@@ -73,6 +74,10 @@
   `RedisFanout`、`mv:realtime:v1:<stream>:<stream_id>` 频道映射和 miniredis
   Publish/Subscribe 测试；`GameSnapshotProvider` 通过 Game Runtime
   `Projection + Events` 重建授权快照/增量，并重试保持 seq/state_version 一致。
-  业务事务后自动 fanout、outbox 补偿、WS server、ticket 和 Web reducer 仍未实现。
-- 下一步：R3b 先把 MySQL 事件持久化 commit 后的授权 Envelope 发布与 outbox 补偿
-  接到 Go Runtime，再做 R4 Web snapshot/delta；不得在事务内调用 Redis。
+- R3b：每个权威 game event 已在同一 MySQL 事务写入 `outbox_events`。DB commit
+  后按 active viewer 重新调用 Runtime `Events` 投影，并发布到
+  `mv:realtime:v1:game:<game_id>:viewer:<viewer_user_id>`。Redis 不可用或发布
+  失败时业务不回滚，pending outbox 由 worker 补偿；payload 失效最多 5 次后
+  标记 failed。WS server、ticket/auth 和 Web reducer 仍未实现。
+- 下一步：R4 Web 先快照、后增量替换轮询，并保留 REST fallback；订阅鉴权与
+  WS server 是 R4/R5 前置，不得让浏览器直接信任 Redis 频道名。

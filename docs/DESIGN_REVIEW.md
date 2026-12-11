@@ -1692,3 +1692,35 @@ R3 只实现 Go 侧最小适配层，未宣称实时能力完成：
 | GATE-WS | 不通过 |
 | GATE-GAMESTATE | 不因 adapter primitive 通过 |
 | Exactly-once | 不宣称；Redis 测试为 miniredis unit test，非生产集成 |
+
+---
+
+## 21. Realtime R3B Go Runtime Outbox Fanout 记录
+
+### 21.1 实现结论
+
+R3B 将 MySQL 权威事件持久化接到 commit 后的授权 Redis 扇出，但仍不提供
+浏览器实时通道：
+
+- 每个权威 game event 在原事务中写入既有 `outbox_events` 表，使用
+  `game-event:<game_id>:<event_seq>` 幂等去重键；不新增 Migration。
+- Start、玩家行动、pause/resume、player exit 和 timer tick 在 DB commit 成功
+  后调用 outbox dispatch；失败只留在 outbox，不回滚业务事务。
+- dispatch 不广播共享原始事件，而是对每个 active viewer 重新调用 Runtime
+  `Events` 投影，然后发布到 viewer-directed channel
+  `mv:realtime:v1:game:<game_id>:viewer:<viewer_user_id>`。
+- API 与 Worker 进程均可注入 Redis fanout。Redis 不可用时业务继续，outbox
+  保持 pending；Worker 使用 `DispatchPendingRealtimeOutbox` 补偿。payload
+  解析失败最多重试 5 次后标记 failed。
+- Redis 仍不是权威数据源。交付是 at-least-once，必须由未来客户端按
+  `event_id` 去重，并通过 REST 快照/增量或 GameSnapshotProvider 补偿。
+
+### 21.2 门禁影响
+
+| 门禁 | 状态 |
+| --- | --- |
+| ADR-002 / ADR-004 / ADR-005 / ADR-006 | 保持 Accepted，本轮未修改语义 |
+| GATE-WS | 不通过：没有 WS server、ticket/auth、订阅授权、背压或浏览器 reducer |
+| GATE-GAMESTATE | 不通过：仅新增事件扇出补偿，不改变权威游戏状态语义 |
+| Exactly-once | 不宣称；只提供 MySQL outbox + Redis 有损扇出的 at-least-once 基础 |
+| 生产 Realtime | NOT VERIFIED：当前集成测试使用真实 MySQL Runtime + miniredis fanout，非生产 Redis / 多实例 |

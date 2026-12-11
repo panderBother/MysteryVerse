@@ -91,6 +91,16 @@ func (s *Service) persistDomainEvent(
 	}); err != nil {
 		return "", mapGameStorageError(err)
 	}
+	if err := s.enqueueOutboxEvent(
+		ctx,
+		repo,
+		gameID,
+		eventID,
+		seq,
+		now,
+	); err != nil {
+		return "", err
+	}
 	return eventID, nil
 }
 

@@ -253,6 +253,18 @@ type Repository interface {
 	) error
 	CreateGameEvent(ctx context.Context, params sqlc.CreateGameEventParams) error
 	ListGameEventsAfter(ctx context.Context, params sqlc.ListGameEventsAfterParams) ([]sqlc.GameEvent, error)
+	CreateOutboxEvent(ctx context.Context, params sqlc.CreateOutboxEventParams) error
+	ListPendingOutboxByAggregate(
+		ctx context.Context,
+		params sqlc.ListPendingOutboxByAggregateParams,
+	) ([]sqlc.OutboxEvent, error)
+	ListPendingOutboxAggregates(
+		ctx context.Context,
+		params sqlc.ListPendingOutboxAggregatesParams,
+	) ([]string, error)
+	MarkOutboxPublished(ctx context.Context, params sqlc.MarkOutboxPublishedParams) error
+	MarkOutboxFailure(ctx context.Context, params sqlc.MarkOutboxFailureParams) error
+	ListActiveGameViewerIDs(ctx context.Context, gameSessionID string) ([]sql.NullString, error)
 	CreateGameState(ctx context.Context, params sqlc.CreateGameStateParams) error
 	GetGameState(ctx context.Context, gameSessionID string) (sqlc.GameState, error)
 	GetGameStateForUpdate(ctx context.Context, gameSessionID string) (sqlc.GameState, error)
@@ -1446,6 +1458,54 @@ func (r *MySQLRepository) ListGameEventsAfter(
 ) ([]sqlc.GameEvent, error) {
 	events, err := r.queries.ListGameEventsAfter(ctx, params)
 	return events, database.MapError(err)
+}
+
+func (r *MySQLRepository) CreateOutboxEvent(
+	ctx context.Context,
+	params sqlc.CreateOutboxEventParams,
+) error {
+	count, err := r.queries.CreateOutboxEvent(ctx, params)
+	return requireOne(count, err)
+}
+
+func (r *MySQLRepository) ListPendingOutboxByAggregate(
+	ctx context.Context,
+	params sqlc.ListPendingOutboxByAggregateParams,
+) ([]sqlc.OutboxEvent, error) {
+	events, err := r.queries.ListPendingOutboxByAggregate(ctx, params)
+	return events, database.MapError(err)
+}
+
+func (r *MySQLRepository) ListPendingOutboxAggregates(
+	ctx context.Context,
+	params sqlc.ListPendingOutboxAggregatesParams,
+) ([]string, error) {
+	ids, err := r.queries.ListPendingOutboxAggregates(ctx, params)
+	return ids, database.MapError(err)
+}
+
+func (r *MySQLRepository) MarkOutboxPublished(
+	ctx context.Context,
+	params sqlc.MarkOutboxPublishedParams,
+) error {
+	count, err := r.queries.MarkOutboxPublished(ctx, params)
+	return requireOne(count, err)
+}
+
+func (r *MySQLRepository) MarkOutboxFailure(
+	ctx context.Context,
+	params sqlc.MarkOutboxFailureParams,
+) error {
+	count, err := r.queries.MarkOutboxFailure(ctx, params)
+	return requireOne(count, err)
+}
+
+func (r *MySQLRepository) ListActiveGameViewerIDs(
+	ctx context.Context,
+	gameSessionID string,
+) ([]sql.NullString, error) {
+	ids, err := r.queries.ListActiveGameViewerIDs(ctx, gameSessionID)
+	return ids, database.MapError(err)
 }
 
 func (r *MySQLRepository) CreateGameState(

@@ -376,6 +376,7 @@ func (s *Service) applyAction(
 	if err != nil {
 		return ActionResult{}, err
 	}
+	s.publishAfterCommit(ctx, gameID)
 	return result, nil
 }
 

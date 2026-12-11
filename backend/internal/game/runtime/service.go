@@ -21,13 +21,14 @@ import (
 )
 
 type Service struct {
-	repo     storage.Repository
-	roomPort ports.RoomStartPort
-	compiler *compile.Compiler
-	loader   *scriptservice.Loader
-	cipher   *secret.Cipher
-	ids      id.Generator
-	now      func() time.Time
+	repo      storage.Repository
+	roomPort  ports.RoomStartPort
+	compiler  *compile.Compiler
+	loader    *scriptservice.Loader
+	cipher    *secret.Cipher
+	ids       id.Generator
+	now       func() time.Time
+	publisher RealtimePublisher
 }
 
 func NewService(
@@ -358,6 +359,7 @@ func (s *Service) Start(
 	if err != nil {
 		return StartResult{}, err
 	}
+	s.publishAfterCommit(ctx, result.GameID)
 	return result, nil
 }
 

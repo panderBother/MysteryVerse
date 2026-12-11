@@ -4,7 +4,7 @@
 > 状态类型：Current implementation index
 > 目标：以本地可启动、多人加入、完成一局推理游戏为当前开发主线。
 > 边界：DQ-22、DQ-20、ADR-001/007/008 与 AI DM 仍为 Proposed / 未批准门禁；
-> Realtime R1 已接受 ADR-002/004/005/006，对应契约已冻结，实现仍待 R3/R4。
+> Realtime R1/R2/R3/R3b 已完成协议冻结与 Go commit 后 outbox fanout；WS server 与 Web reducer 仍待 R4/R5。
 
 ## 1. 状态定义
 
@@ -71,7 +71,7 @@
 | Restart / Rematch | IMPLEMENTED / TESTED（Unit + Web） | 新 Room、同 Script Version、原参与者候选；DB Integration NOT VERIFIED |
 | Game History | IMPLEMENTED / TESTED（Unit + HTTP + Web） | G13/G14 历史列表与详情；MySQL Integration NOT VERIFIED |
 | Replay | PARTIAL | Result/Events 可读；完整 Replay API 未实现 |
-| WebSocket | CONTRACT FROZEN / NOT IMPLEMENTED | ADR-002/004/005/006 Accepted；REALTIME-R2 通过 |
+| WebSocket | CONTRACT FROZEN / SERVER NOT IMPLEMENTED | REALTIME-R2/R3/R3b；Redis viewer fanout 与 outbox 补偿已接入 Go，GATE-WS 未通过 |
 
 ### 3.2 Frontend Page Matrix
 
@@ -147,7 +147,7 @@
 | 1. 启动链路 | Web/API/MySQL/Redis 可本地启动 | PARTIAL | Docker 一键启动、Migration、Health 全通过 |
 | 2. 用户与房间 | 注册到等待房完整可用 | PARTIAL | 两浏览器加入/聊天/准备/开局通过 |
 | 3. 核心游戏 | 角色、阶段、行动、投票、结算 | PARTIAL | 一局最小剧本全流程通过 |
-| 4. 实时交互 | WebSocket、重连、事件补偿 | CONTRACT FROZEN / IMPLEMENTATION PENDING | R3/R4 实现与 GATE-WS 验收 |
+| 4. 实时交互 | WebSocket、重连、事件补偿 | GO COMMIT-OUTBOX FANOUT DONE；WS/WEB REDUCER PENDING | R4/R5 实现与 GATE-WS 验收 |
 | 5. 前端体验 | 完整玩家界面 | PARTIAL | 登录到结算全部真实 API 驱动 |
 | 6. 预置流程 | 非 AI 可玩剧本 | IMPLEMENTED / UNIT-TESTED；DB NOT VERIFIED | 可重复 Seed 与游戏启动验证 |
 | 7. 集成测试 | 多玩家完整闭环 | DONE（PLAY-008） | Playwright 双上下文 + 真实 MySQL/API/Web |
@@ -224,7 +224,7 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 | Search 自动推进 | VERIFIED / TESTED | B 搜查后所有玩家配额耗尽，Go Runtime 自动进入 vote |
 | 非法行动保护 | VERIFIED / TESTED | Search 阶段非法 vote 被拒绝且 state_version 不变 |
 | 结算 / History / Rematch | VERIFIED / TESTED | 双浏览器完整 lifecycle E2E 继续通过 |
-| Realtime 协议 | CONTRACT FROZEN / GO ADAPTER IMPLEMENTED | ADR-002/004/005/006 Accepted；Redis adapter + snapshot primitive 已测试；业务发布 / WS / Web reducer 未实现 |
+| Realtime 协议 | CONTRACT FROZEN / GO COMMIT-OUTBOX IMPLEMENTED | ADR-002/004/005/006 Accepted；Redis adapter、snapshot primitive、viewer fanout 和 outbox 补偿已测试；WS / Web reducer 未实现 |
 
 ### 18.2 实现边界
 
@@ -254,9 +254,10 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 
 ### 19.2 未实现边界
 
-- GATE-WS 仍未通过；没有 WebSocket server、ticket/auth、业务事务后 Redis 发布、
-  outbox 补偿、Web snapshot reducer、delta reducer 或重连补偿实现。Go 端
-  Envelope 校验 / 频道适配 / 授权 Game 快照 primitive 已由 REALTIME-R3 实现。
+- GATE-WS 仍未通过；没有 WebSocket server、ticket/auth、Web snapshot reducer、
+  delta reducer 或重连补偿实现。Go 端 Envelope 校验 / 频道适配 / 授权快照
+  primitive 已由 REALTIME-R3 实现；业务事务后 Redis viewer fanout 和
+  MySQL outbox 补偿已由 REALTIME-R3B 实现。
 - `pause/resume` HTTP 控制命令、Timer Worker 和 `room_chat` 广播仍未实现。
 - AI progress / AI stream 只保留字段生命周期，不进入 MVP 实现门禁。
 - 完整游戏事件 payload 目录、Memory、运营后台和 PlayerContext 契约继续受
@@ -278,7 +279,32 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 
 ### 20.2 未实现边界
 
-- Go 业务事务仍没有 commit 后自动 fanout；MySQL 事件持久化仍是当前入口。
-- 没有 outbox compensation、WS server、ticket/auth、订阅授权、背压或重连协议。
+- Go 业务事务后已自动写入 outbox，并尝试授权 viewer fanout；Redis 失败由
+  worker 补偿，不代表实时端到端完成。
+- 仍没有 WS server、ticket/auth、订阅授权、背压或重连协议。
 - Web 仍使用 REST Projection / 轮询；没有 snapshot/delta reducer。
-- GATE-WS 不通过；不宣称 Exactly-once 或生产 Redis 验证。
+- GATE-WS 不通过；不宣称 Exactly-once 或生产 Redis / 多实例验证。
+
+---
+
+## 21. Realtime R3B Go Runtime Outbox Fanout
+
+### 21.1 已实现能力
+
+| 能力 | 状态 | 证据 |
+| --- | --- | --- |
+| Transactional Outbox | IMPLEMENTED / TESTED | `persistDomainEvent` 同事务写入 `outbox_events`；Runtime integration 验证 Start 后 `published=4/pending=0/failed=0` |
+| Commit-after Fanout | IMPLEMENTED / TESTED | Start、action、pause/resume、player exit、timer tick 在 DB commit 后尝试发布；Redis 失败不回滚业务 |
+| Viewer-directed Routing | IMPLEMENTED / TESTED | `mv:realtime:v1:game:<game_id>:viewer:<viewer_user_id>`；miniredis 确认私有事件不进 shared game channel |
+| Authorized Event Projection | IMPLEMENTED / TESTED | 补偿时按 active viewer 调用 Runtime `Events`，不发布共享原始事件 |
+| Worker Compensation | IMPLEMENTED / TESTED | Worker 扫描 pending outbox；Redis 缺失保持 pending，payload 无效最多 5 次后 failed |
+
+### 21.2 未实现边界
+
+- 没有 WebSocket server、ticket/auth、订阅授权、慢消费者背压、连接心跳或
+  browser reducer；浏览器不能直接订阅 Redis。
+- 没有 room_chat fanout、pause/resume HTTP 控制命令或完整 Timer 驱动验收。
+- 交付是 at-least-once，客户端必须用 `event_id` 去重并从 REST 快照/增量恢复；
+  不宣称 exactly-once。
+- 当前 Redis 验证仍为 miniredis / 本机可配置进程接入，不是生产 Redis、双实例
+  或多实例竞态验证。

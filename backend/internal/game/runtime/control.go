@@ -168,6 +168,7 @@ func (s *Service) Pause(
 	if err != nil {
 		return PauseResult{}, err
 	}
+	s.publishAfterCommit(ctx, gameID)
 	return result, nil
 }
 
@@ -331,6 +332,7 @@ func (s *Service) Resume(
 	if err != nil {
 		return ResumeResult{}, err
 	}
+	s.publishAfterCommit(ctx, gameID)
 	return result, nil
 }
 
@@ -505,6 +507,7 @@ func (s *Service) PlayerExit(
 	if err != nil {
 		return LeaveGameResult{}, err
 	}
+	s.publishAfterCommit(ctx, gameID)
 	return result, nil
 }
 
@@ -527,7 +530,7 @@ func (s *Service) ExpireRunningGames(ctx context.Context) (int, error) {
 }
 
 func (s *Service) tickGame(ctx context.Context, gameID string) error {
-	return s.repo.WithTransaction(ctx, func(ctx context.Context, tx storage.Repository) error {
+	err := s.repo.WithTransaction(ctx, func(ctx context.Context, tx storage.Repository) error {
 		session, err := tx.GetGameSessionForUpdate(ctx, gameID)
 		if err != nil {
 			return mapGameStorageError(err)
@@ -659,6 +662,11 @@ func (s *Service) tickGame(ctx context.Context, gameID string) error {
 		}
 		return nil
 	})
+	if err != nil {
+		return err
+	}
+	s.publishAfterCommit(ctx, gameID)
+	return nil
 }
 
 func (s *Service) persistStateAndSession(

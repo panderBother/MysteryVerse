@@ -102,6 +102,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.createNPCMemoryStmt, err = db.PrepareContext(ctx, createNPCMemory); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateNPCMemory: %w", err)
 	}
+	if q.createOutboxEventStmt, err = db.PrepareContext(ctx, createOutboxEvent); err != nil {
+		return nil, fmt.Errorf("error preparing query CreateOutboxEvent: %w", err)
+	}
 	if q.createReportStmt, err = db.PrepareContext(ctx, createReport); err != nil {
 		return nil, fmt.Errorf("error preparing query CreateReport: %w", err)
 	}
@@ -339,6 +342,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.incrementInvitationUseStmt, err = db.PrepareContext(ctx, incrementInvitationUse); err != nil {
 		return nil, fmt.Errorf("error preparing query IncrementInvitationUse: %w", err)
 	}
+	if q.listActiveGameViewerIDsStmt, err = db.PrepareContext(ctx, listActiveGameViewerIDs); err != nil {
+		return nil, fmt.Errorf("error preparing query ListActiveGameViewerIDs: %w", err)
+	}
 	if q.listActiveRoomMembersStmt, err = db.PrepareContext(ctx, listActiveRoomMembers); err != nil {
 		return nil, fmt.Errorf("error preparing query ListActiveRoomMembers: %w", err)
 	}
@@ -371,6 +377,12 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.listNPCMemoriesStmt, err = db.PrepareContext(ctx, listNPCMemories); err != nil {
 		return nil, fmt.Errorf("error preparing query ListNPCMemories: %w", err)
+	}
+	if q.listPendingOutboxAggregatesStmt, err = db.PrepareContext(ctx, listPendingOutboxAggregates); err != nil {
+		return nil, fmt.Errorf("error preparing query ListPendingOutboxAggregates: %w", err)
+	}
+	if q.listPendingOutboxByAggregateStmt, err = db.PrepareContext(ctx, listPendingOutboxByAggregate); err != nil {
+		return nil, fmt.Errorf("error preparing query ListPendingOutboxByAggregate: %w", err)
 	}
 	if q.listPublicRoomsStmt, err = db.PrepareContext(ctx, listPublicRooms); err != nil {
 		return nil, fmt.Errorf("error preparing query ListPublicRooms: %w", err)
@@ -428,6 +440,12 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.listSearchPointCluesForGameStmt, err = db.PrepareContext(ctx, listSearchPointCluesForGame); err != nil {
 		return nil, fmt.Errorf("error preparing query ListSearchPointCluesForGame: %w", err)
+	}
+	if q.markOutboxFailureStmt, err = db.PrepareContext(ctx, markOutboxFailure); err != nil {
+		return nil, fmt.Errorf("error preparing query MarkOutboxFailure: %w", err)
+	}
+	if q.markOutboxPublishedStmt, err = db.PrepareContext(ctx, markOutboxPublished); err != nil {
+		return nil, fmt.Errorf("error preparing query MarkOutboxPublished: %w", err)
 	}
 	if q.markScriptVersionUnlistedStmt, err = db.PrepareContext(ctx, markScriptVersionUnlisted); err != nil {
 		return nil, fmt.Errorf("error preparing query MarkScriptVersionUnlisted: %w", err)
@@ -676,6 +694,11 @@ func (q *Queries) Close() error {
 	if q.createNPCMemoryStmt != nil {
 		if cerr := q.createNPCMemoryStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing createNPCMemoryStmt: %w", cerr)
+		}
+	}
+	if q.createOutboxEventStmt != nil {
+		if cerr := q.createOutboxEventStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing createOutboxEventStmt: %w", cerr)
 		}
 	}
 	if q.createReportStmt != nil {
@@ -1073,6 +1096,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing incrementInvitationUseStmt: %w", cerr)
 		}
 	}
+	if q.listActiveGameViewerIDsStmt != nil {
+		if cerr := q.listActiveGameViewerIDsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listActiveGameViewerIDsStmt: %w", cerr)
+		}
+	}
 	if q.listActiveRoomMembersStmt != nil {
 		if cerr := q.listActiveRoomMembersStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing listActiveRoomMembersStmt: %w", cerr)
@@ -1126,6 +1154,16 @@ func (q *Queries) Close() error {
 	if q.listNPCMemoriesStmt != nil {
 		if cerr := q.listNPCMemoriesStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing listNPCMemoriesStmt: %w", cerr)
+		}
+	}
+	if q.listPendingOutboxAggregatesStmt != nil {
+		if cerr := q.listPendingOutboxAggregatesStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listPendingOutboxAggregatesStmt: %w", cerr)
+		}
+	}
+	if q.listPendingOutboxByAggregateStmt != nil {
+		if cerr := q.listPendingOutboxByAggregateStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listPendingOutboxByAggregateStmt: %w", cerr)
 		}
 	}
 	if q.listPublicRoomsStmt != nil {
@@ -1221,6 +1259,16 @@ func (q *Queries) Close() error {
 	if q.listSearchPointCluesForGameStmt != nil {
 		if cerr := q.listSearchPointCluesForGameStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing listSearchPointCluesForGameStmt: %w", cerr)
+		}
+	}
+	if q.markOutboxFailureStmt != nil {
+		if cerr := q.markOutboxFailureStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing markOutboxFailureStmt: %w", cerr)
+		}
+	}
+	if q.markOutboxPublishedStmt != nil {
+		if cerr := q.markOutboxPublishedStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing markOutboxPublishedStmt: %w", cerr)
 		}
 	}
 	if q.markScriptVersionUnlistedStmt != nil {
@@ -1478,6 +1526,7 @@ type Queries struct {
 	createIdempotencyRecordStmt             *sql.Stmt
 	createInvitationTokenStmt               *sql.Stmt
 	createNPCMemoryStmt                     *sql.Stmt
+	createOutboxEventStmt                   *sql.Stmt
 	createReportStmt                        *sql.Stmt
 	createRoomEventStmt                     *sql.Stmt
 	createRoomMemberStmt                    *sql.Stmt
@@ -1557,6 +1606,7 @@ type Queries struct {
 	getUserProfileStmt                      *sql.Stmt
 	getUserStatisticsStmt                   *sql.Stmt
 	incrementInvitationUseStmt              *sql.Stmt
+	listActiveGameViewerIDsStmt             *sql.Stmt
 	listActiveRoomMembersStmt               *sql.Stmt
 	listAuditLogsByObjectStmt               *sql.Stmt
 	listExpiredRunningGameIDsStmt           *sql.Stmt
@@ -1568,6 +1618,8 @@ type Queries struct {
 	listGameRoomsByRematchSourceStmt        *sql.Stmt
 	listGameVotesForRoundStmt               *sql.Stmt
 	listNPCMemoriesStmt                     *sql.Stmt
+	listPendingOutboxAggregatesStmt         *sql.Stmt
+	listPendingOutboxByAggregateStmt        *sql.Stmt
 	listPublicRoomsStmt                     *sql.Stmt
 	listPublicScriptsStmt                   *sql.Stmt
 	listRoomEventsAfterStmt                 *sql.Stmt
@@ -1587,6 +1639,8 @@ type Queries struct {
 	listScriptStagesStmt                    *sql.Stmt
 	listScriptVersionsStmt                  *sql.Stmt
 	listSearchPointCluesForGameStmt         *sql.Stmt
+	markOutboxFailureStmt                   *sql.Stmt
+	markOutboxPublishedStmt                 *sql.Stmt
 	markScriptVersionUnlistedStmt           *sql.Stmt
 	publishScriptVersionStmt                *sql.Stmt
 	reactivateScriptPublicationStmt         *sql.Stmt
@@ -1657,6 +1711,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		createIdempotencyRecordStmt:             q.createIdempotencyRecordStmt,
 		createInvitationTokenStmt:               q.createInvitationTokenStmt,
 		createNPCMemoryStmt:                     q.createNPCMemoryStmt,
+		createOutboxEventStmt:                   q.createOutboxEventStmt,
 		createReportStmt:                        q.createReportStmt,
 		createRoomEventStmt:                     q.createRoomEventStmt,
 		createRoomMemberStmt:                    q.createRoomMemberStmt,
@@ -1736,6 +1791,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getUserProfileStmt:                      q.getUserProfileStmt,
 		getUserStatisticsStmt:                   q.getUserStatisticsStmt,
 		incrementInvitationUseStmt:              q.incrementInvitationUseStmt,
+		listActiveGameViewerIDsStmt:             q.listActiveGameViewerIDsStmt,
 		listActiveRoomMembersStmt:               q.listActiveRoomMembersStmt,
 		listAuditLogsByObjectStmt:               q.listAuditLogsByObjectStmt,
 		listExpiredRunningGameIDsStmt:           q.listExpiredRunningGameIDsStmt,
@@ -1747,6 +1803,8 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		listGameRoomsByRematchSourceStmt:        q.listGameRoomsByRematchSourceStmt,
 		listGameVotesForRoundStmt:               q.listGameVotesForRoundStmt,
 		listNPCMemoriesStmt:                     q.listNPCMemoriesStmt,
+		listPendingOutboxAggregatesStmt:         q.listPendingOutboxAggregatesStmt,
+		listPendingOutboxByAggregateStmt:        q.listPendingOutboxByAggregateStmt,
 		listPublicRoomsStmt:                     q.listPublicRoomsStmt,
 		listPublicScriptsStmt:                   q.listPublicScriptsStmt,
 		listRoomEventsAfterStmt:                 q.listRoomEventsAfterStmt,
@@ -1766,6 +1824,8 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		listScriptStagesStmt:                    q.listScriptStagesStmt,
 		listScriptVersionsStmt:                  q.listScriptVersionsStmt,
 		listSearchPointCluesForGameStmt:         q.listSearchPointCluesForGameStmt,
+		markOutboxFailureStmt:                   q.markOutboxFailureStmt,
+		markOutboxPublishedStmt:                 q.markOutboxPublishedStmt,
 		markScriptVersionUnlistedStmt:           q.markScriptVersionUnlistedStmt,
 		publishScriptVersionStmt:                q.publishScriptVersionStmt,
 		reactivateScriptPublicationStmt:         q.reactivateScriptPublicationStmt,

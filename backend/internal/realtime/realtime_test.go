@@ -259,3 +259,58 @@ func hasCode(err error, code string) bool {
 	}
 	return false
 }
+
+func TestViewerChannelFor(t *testing.T) {
+	viewerID := "01JVVVVVVVVVVVVVVVVVVVVVVV"
+	channel, err := ViewerChannelFor(contracts.WebSocketStreamGame, gameID, viewerID)
+	if err != nil || channel != "mv:realtime:v1:game:"+gameID+":viewer:"+viewerID {
+		t.Fatalf("ViewerChannelFor() = %q, %v", channel, err)
+	}
+	if _, err = ViewerChannelFor(contracts.WebSocketStreamGame, gameID, "not-a-ulid"); !hasCode(err, "PROTOCOL_UNSUPPORTED") {
+		t.Fatalf("ViewerChannelFor(invalid viewer) error = %v", err)
+	}
+}
+
+func TestRedisFanoutPublishGameEventForViewer(t *testing.T) {
+	server := miniredis.RunT(t)
+	client := redis.NewClient(goredis.NewClient(&goredis.Options{Addr: server.Addr()}))
+	t.Cleanup(func() { _ = client.Close() })
+	fanout := NewRedisFanout(client)
+
+	viewerID := "01JVVVVVVVVVVVVVVVVVVVVVVV"
+	channel, err := ViewerChannelFor(contracts.WebSocketStreamGame, gameID, viewerID)
+	if err != nil {
+		t.Fatalf("ViewerChannelFor() error = %v", err)
+	}
+	subscriber := goredis.NewClient(&goredis.Options{Addr: server.Addr()}).Subscribe(context.Background(), channel)
+	t.Cleanup(func() { _ = subscriber.Close() })
+	if _, err = subscriber.Receive(context.Background()); err != nil {
+		t.Fatalf("subscribe confirmation error = %v", err)
+	}
+
+	view := runtime.EventView{
+		EventID:       string(validGameEnvelope().EventID),
+		EventType:     validGameEnvelope().EventType,
+		Stream:        string(validGameEnvelope().Stream),
+		StreamID:      string(validGameEnvelope().StreamID),
+		Seq:           uint64(validGameEnvelope().Seq),
+		SchemaVersion: validGameEnvelope().SchemaVersion,
+		GameID:        string(contracts.GameID(gameID)),
+		Timestamp:     time.Time(validGameEnvelope().Timestamp),
+		Payload:       map[string]any{"title": "ticket"},
+	}
+	if err := fanout.PublishGameEventForViewer(context.Background(), viewerID, view); err != nil {
+		t.Fatalf("PublishGameEventForViewer() error = %v", err)
+	}
+	if server.PubSubNumSub("mv:realtime:v1:game:" + gameID)["mv:realtime:v1:game:"+gameID] != 0 {
+		t.Fatal("viewer event reached the shared game channel")
+	}
+	message, err := subscriber.Receive(context.Background())
+	if err != nil {
+		t.Fatalf("Receive() error = %v", err)
+	}
+	payload, ok := message.(*goredis.Message)
+	if !ok || payload.Channel != channel {
+		t.Fatalf("message type/channel = %T/%s", message, channel)
+	}
+}

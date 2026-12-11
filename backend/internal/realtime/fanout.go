@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/mysteryverse/mysteryverse/backend/internal/contracts"
+	"github.com/mysteryverse/mysteryverse/backend/internal/game/runtime"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/id"
 	platformredis "github.com/mysteryverse/mysteryverse/backend/internal/platform/redis"
 )
@@ -80,6 +81,31 @@ func (f *RedisFanout) Ready(
 	return f.PublishEnvelope(ctx, envelope)
 }
 
+// PublishGameEventForViewer sends a viewer-projected envelope to a directed
+// viewer channel. Private payloads must never use the shared game channel.
+func (f *RedisFanout) PublishGameEventForViewer(
+	ctx context.Context,
+	viewerUserID string,
+	view runtime.EventView,
+) error {
+	envelope, err := GameEnvelope(view)
+	if err != nil {
+		return err
+	}
+	channel, err := ViewerChannelFor(envelope.Stream, string(envelope.StreamID), viewerUserID)
+	if err != nil {
+		return err
+	}
+	payload, err := json.Marshal(envelope)
+	if err != nil {
+		return dependencyError("The realtime message could not be encoded.")
+	}
+	if _, err := f.client.PublishChannel(ctx, channel, json.RawMessage(payload)); err != nil {
+		return err
+	}
+	return nil
+}
+
 // ChannelFor keeps one logical channel per stream instance. It intentionally
 // does not authorize a subscriber; channel routing is internal and the future
 // WS server must authorize every subscription and payload projection.
@@ -98,4 +124,22 @@ func ChannelFor(stream contracts.WebSocketStream, streamID string) (string, erro
 		return "", invalidEnvelope("stream_id must be a valid ULID")
 	}
 	return channelPrefix + string(stream) + ":" + streamID, nil
+}
+
+// ViewerChannelFor keeps private or viewer-specific payloads off the shared
+// stream channel. Redis is internal routing; the future WS server still
+// validates ticket, membership and viewer identity before subscribing.
+func ViewerChannelFor(
+	stream contracts.WebSocketStream,
+	streamID string,
+	viewerUserID string,
+) (string, error) {
+	if viewerUserID == "" || id.Validate(viewerUserID) != nil {
+		return "", invalidEnvelope("viewer_user_id must be a valid ULID")
+	}
+	base, err := ChannelFor(stream, streamID)
+	if err != nil {
+		return "", err
+	}
+	return base + ":viewer:" + viewerUserID, nil
 }

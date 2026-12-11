@@ -13,7 +13,9 @@ import (
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/lifecycle"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/logging"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/ratelimit"
+	platformredis "github.com/mysteryverse/mysteryverse/backend/internal/platform/redis"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/secret"
+	"github.com/mysteryverse/mysteryverse/backend/internal/realtime"
 	"github.com/mysteryverse/mysteryverse/backend/internal/room"
 	"github.com/mysteryverse/mysteryverse/backend/internal/storage"
 )
@@ -55,6 +57,14 @@ func main() {
 		room.NewStartCoordinator(),
 		cipher,
 	)
+	redisClient, redisErr := platformredis.Open(ctx, cfg.Redis)
+	if redisErr == nil {
+		defer func() { _ = redisClient.Close() }()
+		gameService.SetRealtimePublisher(realtime.NewRedisFanout(redisClient))
+		logger.Info("realtime redis outbox worker enabled")
+	} else {
+		logger.Warn("realtime redis unavailable; outbox remains pending", "error", redisErr)
+	}
 	worker := lifecycle.Worker{
 		Name:     cfg.ServiceName,
 		Interval: cfg.WorkerInterval,
@@ -63,8 +73,10 @@ func main() {
 			if _, err := roomService.ExpireWaitingRooms(ctx); err != nil {
 				return err
 			}
-			_, err := gameService.ExpireRunningGames(ctx)
-			return err
+			if _, err := gameService.ExpireRunningGames(ctx); err != nil {
+				return err
+			}
+			return gameService.DispatchPendingRealtimeOutbox(ctx)
 		},
 	}
 

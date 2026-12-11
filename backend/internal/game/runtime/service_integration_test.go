@@ -46,6 +46,8 @@ func TestGameEngineLifecycleRolesSearchPauseVoteAndSettlement(t *testing.T) {
 		t.Fatalf("secret.NewCipher() error = %v", err)
 	}
 	gameService := gameruntime.NewService(repo, room.NewStartCoordinator(), cipher)
+	realtimePublisher := &recordingRealtimePublisher{}
+	gameService.SetRealtimePublisher(realtimePublisher)
 
 	created, err := roomService.Create(ctx, hostID, room.CreateInput{
 		ScriptVersionID:  versionID,
@@ -123,6 +125,33 @@ func TestGameEngineLifecycleRolesSearchPauseVoteAndSettlement(t *testing.T) {
 	}, gameKey())
 	if err != nil || !replayedStart.Replay || replayedStart.GameID != started.GameID {
 		t.Fatalf("Start() replay = %#v, %v", replayedStart, err)
+	}
+
+	statusCounts := map[string]int{}
+	statusRows, err := db.SQL().Query("SELECT status, COUNT(*) FROM outbox_events WHERE aggregate_type = ? AND aggregate_id = ? GROUP BY status", "game", started.GameID)
+	if err != nil {
+		t.Fatalf("query outbox status error = %v", err)
+	}
+	for statusRows.Next() {
+		var status string
+		var count int
+		if err := statusRows.Scan(&status, &count); err != nil {
+			t.Fatalf("scan outbox status error = %v", err)
+		}
+		statusCounts[status] = count
+	}
+	_ = statusRows.Close()
+	if err := statusRows.Err(); err != nil {
+		t.Fatalf("outbox status rows error = %v", err)
+	}
+	if statusCounts["published"] != 4 || statusCounts["pending"] != 0 || statusCounts["failed"] != 0 {
+		t.Fatalf("outbox status counts = %#v, want 4 published", statusCounts)
+	}
+	realtimePublisher.mu.Lock()
+	publishedCount := len(realtimePublisher.calls)
+	realtimePublisher.mu.Unlock()
+	if publishedCount == 0 {
+		t.Fatal("committed game events were not published")
 	}
 
 	hostProjection, err := gameService.Projection(ctx, hostID, started.GameID)
@@ -471,6 +500,8 @@ func TestGamePlayerExitAbortsWhenAllPlayersLeave(t *testing.T) {
 		t.Fatalf("secret.NewCipher() error = %v", err)
 	}
 	gameService := gameruntime.NewService(repo, room.NewStartCoordinator(), cipher)
+	realtimePublisher := &recordingRealtimePublisher{}
+	gameService.SetRealtimePublisher(realtimePublisher)
 
 	roomResult, err := roomService.Create(ctx, hostID, room.CreateInput{
 		ScriptVersionID:  versionID,
@@ -779,9 +810,31 @@ func culpritPlayer(
 	return ""
 }
 
+type recordingRealtimePublisher struct {
+	mu    sync.Mutex
+	calls []realtimeCall
+}
+
+type realtimeCall struct {
+	viewerID string
+	event    gameruntime.EventView
+}
+
+func (p *recordingRealtimePublisher) PublishGameEventForViewer(
+	ctx context.Context,
+	viewerID string,
+	event gameruntime.EventView,
+) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.calls = append(p.calls, realtimeCall{viewerID: viewerID, event: event})
+	return nil
+}
+
 func cleanupGameRuntime(t *testing.T, db *database.DB, gameID string) {
 	t.Helper()
 	queries := []string{
+		"DELETE FROM outbox_events WHERE aggregate_type = 'game' AND aggregate_id = ?",
 		"DELETE FROM replay_reports WHERE game_session_id = ?",
 		"DELETE FROM game_results WHERE game_session_id = ?",
 		"DELETE FROM game_search_claims WHERE game_session_id = ?",
