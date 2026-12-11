@@ -1,0 +1,284 @@
+package realtime
+
+import (
+	"context"
+	"encoding/json"
+	"net/http/httptest"
+	"testing"
+	"time"
+
+	"github.com/gorilla/websocket"
+
+	"github.com/mysteryverse/mysteryverse/backend/internal/contracts"
+	"github.com/mysteryverse/mysteryverse/backend/internal/platform/id"
+	"github.com/mysteryverse/mysteryverse/backend/internal/room"
+)
+
+func TestWebSocketRoomSnapshotSubscription(t *testing.T) {
+	projection := validRoomProjection(ticketUserID)
+	projection.RoomEventSeq = 5
+	events := []room.RoomEventView{
+		{
+			EventID:       id.ULIDGenerator{}.New(),
+			EventType:     "room.member_joined",
+			Stream:        "room",
+			StreamID:      ticketRoomID,
+			Seq:           5,
+			SchemaVersion: 1,
+			Timestamp:     time.Now().UTC(),
+			Payload:       json.RawMessage(`{"member_count":2}`),
+		},
+	}
+	rooms := &fakeRoomTicketSource{projection: projection, eventSeq: 5, events: events}
+	games := &fakeTicketGameSource{projection: validGameProjection()}
+	service, _ := newTicketService(t, rooms, games)
+	result, err := service.Issue(context.Background(), ticketUserID, TicketIssueInput{RoomID: ticketRoomID, ProtocolVersion: ProtocolVersion})
+	if err != nil {
+		t.Fatalf("Issue() error = %v", err)
+	}
+
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), []string{"https://app.test"}, nil)
+	apiServer := httptest.NewServer(wsServer)
+	t.Cleanup(apiServer.Close)
+
+	conn, _, err := dialRealtime(t, newWebsocketURL(apiServer), nil, ProtocolVersion, ticketSubprotocolPrefix+result.Ticket)
+	if err != nil {
+		t.Fatalf("Dial() error = %v", err)
+	}
+	defer conn.Close()
+	_ = readEnvelope(t, conn)
+
+	if err := conn.WriteJSON(map[string]any{
+		"event_type":     "room.subscribe",
+		"schema_version": 1,
+		"payload": map[string]any{
+			"room_id":          ticketRoomID,
+			"last_room_seq":    3,
+			"protocol_version": ProtocolVersion,
+		},
+	}); err != nil {
+		t.Fatalf("WriteJSON() error = %v", err)
+	}
+	envelope := readEnvelope(t, conn)
+	if envelope.EventType != "room.snapshot" ||
+		envelope.Stream != contracts.WebSocketStreamRoom ||
+		string(envelope.StreamID) != ticketRoomID || envelope.Seq != 5 {
+		t.Fatalf("snapshot envelope = %#v", envelope)
+	}
+	raw, err := json.Marshal(envelope.Payload)
+	if err != nil {
+		t.Fatalf("marshal payload error = %v", err)
+	}
+	var snapshot RoomSnapshot
+	if err := json.Unmarshal(raw, &snapshot); err != nil {
+		t.Fatalf("unmarshal snapshot error = %v", err)
+	}
+	if snapshot.Projection.Room.ID != ticketRoomID || snapshot.CurrentSeq != 5 || snapshot.HasMore {
+		t.Fatalf("snapshot = %#v", snapshot)
+	}
+	if len(snapshot.Events) != 1 || snapshot.Events[0].Seq != 5 {
+		t.Fatalf("snapshot events = %#v", snapshot.Events)
+	}
+	if rooms.actor != ticketUserID || rooms.roomID != ticketRoomID {
+		t.Fatalf("room query identity = %#v", rooms)
+	}
+}
+
+func TestWebSocketRoomChatSnapshotSubscription(t *testing.T) {
+	rooms := &fakeRoomTicketSource{
+		projection: validRoomProjection(ticketUserID),
+		messages: []room.MessageView{
+			{MessageID: "3", ChatSeq: 3, Text: "third"},
+			{MessageID: "2", ChatSeq: 2, Text: "second"},
+			{MessageID: "1", ChatSeq: 1, Text: "first"},
+		},
+	}
+	games := &fakeTicketGameSource{projection: validGameProjection()}
+	service, _ := newTicketService(t, rooms, games)
+	result, err := service.Issue(context.Background(), ticketUserID, TicketIssueInput{RoomID: ticketRoomID, ProtocolVersion: ProtocolVersion})
+	if err != nil {
+		t.Fatalf("Issue() error = %v", err)
+	}
+
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), nil, nil)
+	apiServer := httptest.NewServer(wsServer)
+	t.Cleanup(apiServer.Close)
+
+	conn, _, err := dialRealtime(t, newWebsocketURL(apiServer), nil, ProtocolVersion, ticketSubprotocolPrefix+result.Ticket)
+	if err != nil {
+		t.Fatalf("Dial() error = %v", err)
+	}
+	defer conn.Close()
+	_ = readEnvelope(t, conn)
+
+	if err := conn.WriteJSON(map[string]any{
+		"event_type":     "room_chat.subscribe",
+		"schema_version": 1,
+		"payload": map[string]any{
+			"room_id":          ticketRoomID,
+			"last_chat_seq":    1,
+			"protocol_version": ProtocolVersion,
+		},
+	}); err != nil {
+		t.Fatalf("WriteJSON() error = %v", err)
+	}
+	envelope := readEnvelope(t, conn)
+	if envelope.EventType != "room_chat.snapshot" ||
+		envelope.Stream != contracts.WebSocketStreamRoomChat ||
+		string(envelope.StreamID) != ticketRoomID || envelope.Seq != 3 {
+		t.Fatalf("chat snapshot envelope = %#v", envelope)
+	}
+	raw, err := json.Marshal(envelope.Payload)
+	if err != nil {
+		t.Fatalf("marshal payload error = %v", err)
+	}
+	var snapshot RoomChatSnapshot
+	if err := json.Unmarshal(raw, &snapshot); err != nil {
+		t.Fatalf("unmarshal snapshot error = %v", err)
+	}
+	if snapshot.CurrentChatSeq != 3 || snapshot.HasMore || len(snapshot.Messages) != 2 {
+		t.Fatalf("chat snapshot = %#v", snapshot)
+	}
+	if snapshot.Messages[0].ChatSeq != 2 || snapshot.Messages[1].ChatSeq != 3 {
+		t.Fatalf("chat order = %#v", snapshot.Messages)
+	}
+}
+
+func TestWebSocketRejectsUnauthorizedRoom(t *testing.T) {
+	rooms := &fakeRoomTicketSource{projection: validRoomProjection(ticketUserID)}
+	games := &fakeTicketGameSource{projection: validGameProjection()}
+	service, _ := newTicketService(t, rooms, games)
+	result, err := service.Issue(context.Background(), ticketUserID, TicketIssueInput{RoomID: ticketRoomID, ProtocolVersion: ProtocolVersion})
+	if err != nil {
+		t.Fatalf("Issue() error = %v", err)
+	}
+
+	otherRoomID := id.ULIDGenerator{}.New()
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), nil, nil)
+	apiServer := httptest.NewServer(wsServer)
+	t.Cleanup(apiServer.Close)
+
+	conn, _, err := dialRealtime(t, newWebsocketURL(apiServer), nil, ProtocolVersion, ticketSubprotocolPrefix+result.Ticket)
+	if err != nil {
+		t.Fatalf("Dial() error = %v", err)
+	}
+	defer conn.Close()
+	_ = readEnvelope(t, conn)
+
+	if err := conn.WriteJSON(map[string]any{
+		"event_type":     "room.subscribe",
+		"schema_version": 1,
+		"payload": map[string]any{
+			"room_id":          otherRoomID,
+			"protocol_version": ProtocolVersion,
+		},
+	}); err != nil {
+		t.Fatalf("WriteJSON() error = %v", err)
+	}
+	if envelope := readEnvelope(t, conn); envelope.EventType != "server.error" {
+		t.Fatalf("error event = %#v", envelope)
+	}
+	conn.SetReadDeadline(time.Now().Add(time.Second))
+	if _, _, err = conn.ReadMessage(); err == nil {
+		t.Fatal("connection remained open after unauthorized room")
+	}
+}
+
+func TestWebSocketRejectsUnsupportedStream(t *testing.T) {
+	rooms := &fakeRoomTicketSource{projection: validRoomProjection(ticketUserID)}
+	games := &fakeTicketGameSource{projection: validGameProjection()}
+	service, _ := newTicketService(t, rooms, games)
+	result, err := service.Issue(context.Background(), ticketUserID, TicketIssueInput{RoomID: ticketRoomID, GameID: ticketGameID, ProtocolVersion: ProtocolVersion})
+	if err != nil {
+		t.Fatalf("Issue() error = %v", err)
+	}
+
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), nil, nil)
+	apiServer := httptest.NewServer(wsServer)
+	t.Cleanup(apiServer.Close)
+
+	conn, _, err := dialRealtime(t, newWebsocketURL(apiServer), nil, ProtocolVersion, ticketSubprotocolPrefix+result.Ticket)
+	if err != nil {
+		t.Fatalf("Dial() error = %v", err)
+	}
+	defer conn.Close()
+	_ = readEnvelope(t, conn)
+
+	if err := conn.WriteJSON(map[string]any{
+		"event_type":     "system.subscribe",
+		"schema_version": 1,
+		"payload": map[string]any{
+			"protocol_version": ProtocolVersion,
+		},
+	}); err != nil {
+		t.Fatalf("WriteJSON() error = %v", err)
+	}
+	if envelope := readEnvelope(t, conn); envelope.EventType != "server.error" {
+		t.Fatalf("error event = %#v", envelope)
+	}
+	conn.SetReadDeadline(time.Now().Add(time.Second))
+	if _, _, err = conn.ReadMessage(); err == nil {
+		t.Fatal("connection remained open after unsupported stream")
+	}
+}
+
+func TestWebSocketRoomChatSnapshotKeepsHeartbeatAlive(t *testing.T) {
+	rooms := &fakeRoomTicketSource{
+		projection: validRoomProjection(ticketUserID),
+		messages: []room.MessageView{
+			{MessageID: "1", ChatSeq: 1, Text: "first"},
+		},
+	}
+	games := &fakeTicketGameSource{projection: validGameProjection()}
+	service, _ := newTicketService(t, rooms, games)
+	result, err := service.Issue(context.Background(), ticketUserID, TicketIssueInput{RoomID: ticketRoomID, ProtocolVersion: ProtocolVersion})
+	if err != nil {
+		t.Fatalf("Issue() error = %v", err)
+	}
+
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), nil, nil)
+	apiServer := httptest.NewServer(wsServer)
+	t.Cleanup(apiServer.Close)
+
+	conn, _, err := dialRealtime(t, newWebsocketURL(apiServer), nil, ProtocolVersion, ticketSubprotocolPrefix+result.Ticket)
+	if err != nil {
+		t.Fatalf("Dial() error = %v", err)
+	}
+	defer conn.Close()
+	_ = readEnvelope(t, conn)
+
+	if err := conn.WriteJSON(map[string]any{
+		"event_type":     "room_chat.subscribe",
+		"schema_version": 1,
+		"payload": map[string]any{
+			"room_id":          ticketRoomID,
+			"last_chat_seq":    0,
+			"protocol_version": ProtocolVersion,
+		},
+	}); err != nil {
+		t.Fatalf("WriteJSON() error = %v", err)
+	}
+	if envelope := readEnvelope(t, conn); envelope.EventType != "room_chat.snapshot" {
+		t.Fatalf("snapshot event = %#v", envelope)
+	}
+
+	// The server auto-pongs client pings; after the pong is consumed the
+	// connection must stay usable for another subscription.
+	if err := conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(time.Second)); err != nil {
+		t.Fatalf("client ping error = %v", err)
+	}
+	if err := conn.WriteJSON(map[string]any{
+		"event_type":     "room.subscribe",
+		"schema_version": 1,
+		"payload": map[string]any{
+			"room_id":          ticketRoomID,
+			"last_room_seq":    0,
+			"protocol_version": ProtocolVersion,
+		},
+	}); err != nil {
+		t.Fatalf("WriteJSON() after ping error = %v", err)
+	}
+	if envelope := readEnvelope(t, conn); envelope.EventType != "room.snapshot" {
+		t.Fatalf("snapshot after ping event = %#v", envelope)
+	}
+}

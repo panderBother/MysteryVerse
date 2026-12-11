@@ -16,6 +16,7 @@ import (
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/health"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/httpserver"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/logging"
+	"github.com/mysteryverse/mysteryverse/backend/internal/platform/ratelimit"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/redis"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/secret"
 	"github.com/mysteryverse/mysteryverse/backend/internal/realtime"
@@ -57,15 +58,19 @@ func main() {
 		os.Exit(1)
 	}
 
+	limiter := ratelimit.NewInMemory()
+	roomService := room.NewService(storage.NewMySQLRepository(db), cfg.Auth, limiter)
 	gameRuntime := gameruntime.NewService(
 		storage.NewMySQLRepository(db),
 		room.NewStartCoordinator(),
 		cipher,
 	)
 	snapshots := realtime.NewGameSnapshotProvider(gameRuntime)
+	roomSnapshots := realtime.NewRoomSnapshotProvider(roomService)
 	websocketServer := realtime.NewWebSocketServer(
 		realtime.NewTicketStore(redisClient),
 		snapshots,
+		roomSnapshots,
 		cfg.Auth.AllowedOrigins,
 		logger,
 	)

@@ -1757,3 +1757,34 @@ R4A 将服务端实时链路推进到“ticket -> `mvws.v1` 握手授权 ->
 R4B 不得让浏览器直接订阅 Redis，也不得把 Web reducer 切换描述为
 GATE-WS 验收；必须先补齐房间/聊天流、连接注册表、心跳、持续推送和背压，
 再进入重连与权限投影 E2E。
+
+## 23. Realtime R4B-1 实现边界审查
+
+### 23.1 实现结论
+
+R4B-1 在 R4A 之上补齐房间与等待房聊天的服务端订阅快照：
+
+- `room.subscribe -> room.snapshot`：快照由 Room Runtime `Projection + RoomEvents`
+  重建，每次调用重新校验 active member 与 viewer 能力；事件增量受 limit 约束，
+  `has_more` 标记未追赶完成。
+- `room_chat.subscribe -> room_chat.snapshot`：快照以 `last_chat_seq` 为边界，
+  从最新消息向前分页重建，返回升序消息和当前最大 `chat_seq`；单次快照上限
+  300 条，`has_more` 时客户端继续走 REST 游标。
+- 订阅 payload 的 `room_id` / `game_id` 必须与 ticket claims 完全一致，越权
+  返回 `FORBIDDEN_VIEW` 并以 4004 关闭连接。
+- 连接层新增互斥 writer、30 秒服务端 ping、65 秒读超时和 10 秒写超时；
+  慢消费者写失败或无响应连接被主动关闭。
+
+### 23.2 门禁与风险
+
+| 项目 | 结论 |
+| --- | --- |
+| ADR-002 / 004 / 005 / 006 | 保持 Accepted，本轮未修改语义 |
+| DQ / Proposed ADR | 保持不变 |
+| GATE-WS | 不通过：缺少连接注册表、Redis 订阅推送、持续事件转发、`resync.request` / `heartbeat.ping`、Session 撤销广播和重连 E2E |
+| GATE-GAMESTATE | 不通过：未改变权威状态语义 |
+| Exactly-once | 不宣称；快照仍是重建补偿机制，持续推送将由 at-least-once + `event_id` 去重实现 |
+| 生产 Realtime | NOT VERIFIED：本机无 Docker，真实 Redis / MySQL / 多实例 WS 部署未验证 |
+
+R4B-2 不得让浏览器直接订阅 Redis，也不得把快照能力描述为持续推送完成；
+必须先补齐连接注册表、授权频道桥接和背压集成，再进入 Web reducer 与重连 E2E。

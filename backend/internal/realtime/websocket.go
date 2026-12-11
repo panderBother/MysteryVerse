@@ -2,12 +2,14 @@ package realtime
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/gorilla/websocket"
@@ -17,11 +19,21 @@ import (
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/id"
 )
 
-const ticketSubprotocolPrefix = "mvws.ticket."
+const (
+	ticketSubprotocolPrefix = "mvws.ticket."
+
+	// Realtime R4B keeps one ping per connection and treats a slow or dead
+	// consumer as a disconnect. Pongs and incoming reads refresh the deadline.
+	pingInterval    = 30 * time.Second
+	pongTimeout     = 65 * time.Second
+	writeTimeout    = 10 * time.Second
+	maxMessageBytes = 64 * 1024
+)
 
 type WebSocketServer struct {
 	tickets        *TicketStore
 	snapshots      *GameSnapshotProvider
+	rooms          *RoomSnapshotProvider
 	allowedOrigins []string
 	ids            id.Generator
 	now            func() time.Time
@@ -31,17 +43,52 @@ type WebSocketServer struct {
 func NewWebSocketServer(
 	tickets *TicketStore,
 	snapshots *GameSnapshotProvider,
+	rooms *RoomSnapshotProvider,
 	allowedOrigins []string,
 	logger *slog.Logger,
 ) *WebSocketServer {
 	return &WebSocketServer{
 		tickets:        tickets,
 		snapshots:      snapshots,
+		rooms:          rooms,
 		allowedOrigins: allowedOrigins,
 		ids:            id.ULIDGenerator{},
 		now:            time.Now,
 		logger:         logger,
 	}
+}
+
+// connWriter serializes all frames for one connection. Gorilla permits only
+// one concurrent writer; the heartbeat goroutine and the subscribe loop share
+// this wrapper. A write failure (deadline exceeded or closed socket) closes
+// the connection so a slow consumer cannot pin server resources.
+type connWriter struct {
+	conn *websocket.Conn
+	mu   sync.Mutex
+}
+
+func (w *connWriter) WriteJSON(value any) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	_ = w.conn.SetWriteDeadline(time.Now().Add(writeTimeout))
+	return w.conn.WriteJSON(value)
+}
+
+func (w *connWriter) WriteControl(messageType int, data []byte) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.conn.WriteControl(
+		messageType,
+		data,
+		time.Now().Add(writeTimeout),
+	)
+}
+
+type subscribeMessage struct {
+	EventType     string          `json:"event_type"`
+	RequestID     string          `json:"request_id,omitempty"`
+	SchemaVersion int             `json:"schema_version"`
+	Payload       json.RawMessage `json:"payload"`
 }
 
 type gameSubscribePayload struct {
@@ -51,11 +98,16 @@ type gameSubscribePayload struct {
 	ProtocolVersion  string `json:"protocol_version"`
 }
 
-type gameSubscribeMessage struct {
-	EventType     string               `json:"event_type"`
-	RequestID     string               `json:"request_id,omitempty"`
-	SchemaVersion int                  `json:"schema_version"`
-	Payload       gameSubscribePayload `json:"payload"`
+type roomSubscribePayload struct {
+	RoomID          string `json:"room_id"`
+	LastRoomSeq     uint64 `json:"last_room_seq"`
+	ProtocolVersion string `json:"protocol_version"`
+}
+
+type roomChatSubscribePayload struct {
+	RoomID          string `json:"room_id"`
+	LastChatSeq     uint64 `json:"last_chat_seq"`
+	ProtocolVersion string `json:"protocol_version"`
 }
 
 func (s *WebSocketServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -100,8 +152,19 @@ func (s *WebSocketServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	defer conn.Close()
 
-	conn.SetReadLimit(64 * 1024)
-	if err := s.writeReady(conn, connectionID); err != nil {
+	conn.SetReadLimit(maxMessageBytes)
+	writer := &connWriter{conn: conn}
+
+	// Heartbeat: the server pings and closes the connection when the client
+	// stops answering. Incoming reads and pongs refresh the read deadline.
+	conn.SetPongHandler(func(string) error {
+		return conn.SetReadDeadline(time.Now().Add(pongTimeout))
+	})
+	stopHeartbeat := make(chan struct{})
+	defer close(stopHeartbeat)
+	go s.runHeartbeat(writer, stopHeartbeat)
+
+	if err := s.writeReady(writer, connectionID); err != nil {
 		return
 	}
 
@@ -110,57 +173,169 @@ func (s *WebSocketServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return
 		}
-		if input.EventType != "game.subscribe" {
-			s.failConnection(conn, connectionID, apperror.New("PROTOCOL_UNSUPPORTED", "Only game.subscribe is supported in R4A.", false, nil))
-			return
-		}
-		if err := validateGameSubscribe(input); err != nil {
-			s.failConnection(conn, connectionID, err)
-			return
-		}
-		if claims.GameID == "" || input.Payload.GameID != claims.GameID {
-			s.failConnection(conn, connectionID, apperror.New("FORBIDDEN_VIEW", "The game is not authorized for this ticket.", false, nil))
-			return
-		}
-		snapshot, err := s.snapshots.Snapshot(r.Context(), claims.UserID, input.Payload.GameID, input.Payload.LastGameSeq, 200)
+		done, err := s.handleSubscribe(r.Context(), writer, connectionID, claims, input)
 		if err != nil {
-			s.failConnection(conn, connectionID, err)
+			_ = s.failConnection(writer, connectionID, err)
 			return
 		}
-		if err := s.writeSnapshot(conn, connectionID, input.Payload.GameID, snapshot); err != nil {
+		if done {
 			return
 		}
 	}
 }
 
-func (s *WebSocketServer) readSubscribe(conn *websocket.Conn) (gameSubscribeMessage, error) {
+// handleSubscribe validates one subscription request and writes the matching
+// snapshot. done reports that the connection must be closed after a failure
+// reply was already sent.
+func (s *WebSocketServer) handleSubscribe(
+	ctx context.Context,
+	writer *connWriter,
+	connectionID string,
+	claims TicketClaims,
+	input subscribeMessage,
+) (bool, error) {
+	switch input.EventType {
+	case "room.subscribe":
+		var payload roomSubscribePayload
+		if err := decodeSubscribePayload(input, &payload); err != nil {
+			return false, err
+		}
+		if err := validateRoomSubscribe(input, payload); err != nil {
+			return false, err
+		}
+		if claims.RoomID == "" || payload.RoomID != claims.RoomID {
+			return false, apperror.New("FORBIDDEN_VIEW", "The room is not authorized for this ticket.", false, nil)
+		}
+		snapshot, err := s.rooms.Snapshot(ctx, claims.UserID, payload.RoomID, payload.LastRoomSeq, 200)
+		if err != nil {
+			return false, err
+		}
+		return false, s.writeRoomSnapshot(writer, connectionID, payload.RoomID, snapshot)
+	case "room_chat.subscribe":
+		var payload roomChatSubscribePayload
+		if err := decodeSubscribePayload(input, &payload); err != nil {
+			return false, err
+		}
+		if err := validateRoomChatSubscribe(input, payload); err != nil {
+			return false, err
+		}
+		if claims.RoomID == "" || payload.RoomID != claims.RoomID {
+			return false, apperror.New("FORBIDDEN_VIEW", "The room is not authorized for this ticket.", false, nil)
+		}
+		snapshot, err := s.rooms.ChatSnapshot(ctx, claims.UserID, payload.RoomID, payload.LastChatSeq)
+		if err != nil {
+			return false, err
+		}
+		return false, s.writeRoomChatSnapshot(writer, connectionID, payload.RoomID, snapshot)
+	case "game.subscribe":
+		var payload gameSubscribePayload
+		if err := decodeSubscribePayload(input, &payload); err != nil {
+			return false, err
+		}
+		if err := validateGameSubscribe(input, payload); err != nil {
+			return false, err
+		}
+		if claims.GameID == "" || payload.GameID != claims.GameID {
+			return false, apperror.New("FORBIDDEN_VIEW", "The game is not authorized for this ticket.", false, nil)
+		}
+		snapshot, err := s.snapshots.Snapshot(ctx, claims.UserID, payload.GameID, payload.LastGameSeq, 200)
+		if err != nil {
+			return false, err
+		}
+		return false, s.writeGameSnapshot(writer, connectionID, payload.GameID, snapshot)
+	default:
+		return true, apperror.New(
+			"PROTOCOL_UNSUPPORTED",
+			"Only room.subscribe, room_chat.subscribe and game.subscribe are supported in R4B.",
+			false,
+			nil,
+		)
+	}
+}
+
+func (s *WebSocketServer) runHeartbeat(writer *connWriter, stop <-chan struct{}) {
+	ticker := time.NewTicker(pingInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			if err := writer.WriteControl(websocket.PingMessage, nil); err != nil {
+				_ = writer.conn.Close()
+				return
+			}
+		}
+	}
+}
+
+func (s *WebSocketServer) readSubscribe(conn *websocket.Conn) (subscribeMessage, error) {
+	_ = conn.SetReadDeadline(time.Now().Add(pongTimeout))
 	messageType, payload, err := conn.ReadMessage()
 	if err != nil {
-		return gameSubscribeMessage{}, err
+		return subscribeMessage{}, err
 	}
 	if messageType != websocket.TextMessage && messageType != websocket.BinaryMessage {
-		return gameSubscribeMessage{}, apperror.New("VALIDATION_ERROR", "Message type is unsupported.", false, nil)
+		return subscribeMessage{}, apperror.New("VALIDATION_ERROR", "Message type is unsupported.", false, nil)
 	}
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.DisallowUnknownFields()
-	var input gameSubscribeMessage
+	var input subscribeMessage
 	if err := decoder.Decode(&input); err != nil {
-		return gameSubscribeMessage{}, apperror.New("VALIDATION_ERROR", "The WebSocket message is invalid.", false, nil)
+		return subscribeMessage{}, apperror.New("VALIDATION_ERROR", "The WebSocket message is invalid.", false, nil)
 	}
 	if decoder.Decode(&struct{}{}) != io.EOF {
-		return gameSubscribeMessage{}, apperror.New("VALIDATION_ERROR", "The WebSocket message is invalid.", false, nil)
+		return subscribeMessage{}, apperror.New("VALIDATION_ERROR", "The WebSocket message is invalid.", false, nil)
 	}
 	return input, nil
 }
 
-func validateGameSubscribe(input gameSubscribeMessage) error {
+func decodeSubscribePayload(input subscribeMessage, target any) error {
+	decoder := json.NewDecoder(bytes.NewReader(input.Payload))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(target); err != nil {
+		return apperror.New("VALIDATION_ERROR", "The subscription payload is invalid.", false, nil)
+	}
+	if decoder.Decode(&struct{}{}) != io.EOF {
+		return apperror.New("VALIDATION_ERROR", "The subscription payload is invalid.", false, nil)
+	}
+	return nil
+}
+
+func validateRoomSubscribe(input subscribeMessage, payload roomSubscribePayload) error {
+	if input.SchemaVersion != schemaVersion {
+		return apperror.New("PROTOCOL_UNSUPPORTED", "The room subscription schema version is unsupported.", false, nil)
+	}
+	if payload.RoomID == "" || id.Validate(payload.RoomID) != nil {
+		return apperror.New("VALIDATION_ERROR", "room_id must be a valid ULID.", false, nil)
+	}
+	if payload.ProtocolVersion != ProtocolVersion {
+		return apperror.New("PROTOCOL_UNSUPPORTED", "The realtime protocol version is unsupported.", false, nil)
+	}
+	return nil
+}
+
+func validateRoomChatSubscribe(input subscribeMessage, payload roomChatSubscribePayload) error {
+	if input.SchemaVersion != schemaVersion {
+		return apperror.New("PROTOCOL_UNSUPPORTED", "The room chat subscription schema version is unsupported.", false, nil)
+	}
+	if payload.RoomID == "" || id.Validate(payload.RoomID) != nil {
+		return apperror.New("VALIDATION_ERROR", "room_id must be a valid ULID.", false, nil)
+	}
+	if payload.ProtocolVersion != ProtocolVersion {
+		return apperror.New("PROTOCOL_UNSUPPORTED", "The realtime protocol version is unsupported.", false, nil)
+	}
+	return nil
+}
+
+func validateGameSubscribe(input subscribeMessage, payload gameSubscribePayload) error {
 	if input.SchemaVersion != schemaVersion {
 		return apperror.New("PROTOCOL_UNSUPPORTED", "The game subscription schema version is unsupported.", false, nil)
 	}
-	if input.Payload.GameID == "" || id.Validate(input.Payload.GameID) != nil {
+	if payload.GameID == "" || id.Validate(payload.GameID) != nil {
 		return apperror.New("VALIDATION_ERROR", "game_id must be a valid ULID.", false, nil)
 	}
-	if input.Payload.ProtocolVersion != ProtocolVersion {
+	if payload.ProtocolVersion != ProtocolVersion {
 		return apperror.New("PROTOCOL_UNSUPPORTED", "The realtime protocol version is unsupported.", false, nil)
 	}
 	return nil
@@ -202,18 +377,62 @@ func ticketFromSubprotocols(values []string) (string, error) {
 	return "", apperror.New("AUTH_REQUIRED", "A realtime ticket is required.", false, nil)
 }
 
-func (s *WebSocketServer) writeReady(conn *websocket.Conn, connectionID string) error {
+func (s *WebSocketServer) writeReady(writer *connWriter, connectionID string) error {
 	envelope := systemEnvelope(s.now().UTC(), map[string]any{
 		"connection_id":    connectionID,
 		"protocol_version": ProtocolVersion,
 	})
 	envelope.EventID = contracts.EventID(s.ids.New())
 	envelope.StreamID = contracts.Ulid(connectionID)
-	return conn.WriteJSON(envelope)
+	return writer.WriteJSON(envelope)
 }
 
-func (s *WebSocketServer) writeSnapshot(
-	conn *websocket.Conn,
+func (s *WebSocketServer) writeRoomSnapshot(
+	writer *connWriter,
+	connectionID string,
+	roomID string,
+	snapshot RoomSnapshot,
+) error {
+	envelope := contracts.WebSocketEnvelope{
+		EventID:       contracts.EventID(s.ids.New()),
+		EventType:     "room.snapshot",
+		Stream:        contracts.WebSocketStreamRoom,
+		StreamID:      contracts.Ulid(roomID),
+		Seq:           int(snapshot.CurrentSeq),
+		SchemaVersion: schemaVersion,
+		Timestamp:     contracts.Timestamp(s.now().UTC()),
+		Payload:       snapshot,
+	}
+	if err := validateEnvelope(envelope); err != nil {
+		return err
+	}
+	return writer.WriteJSON(envelope)
+}
+
+func (s *WebSocketServer) writeRoomChatSnapshot(
+	writer *connWriter,
+	connectionID string,
+	roomID string,
+	snapshot RoomChatSnapshot,
+) error {
+	envelope := contracts.WebSocketEnvelope{
+		EventID:       contracts.EventID(s.ids.New()),
+		EventType:     "room_chat.snapshot",
+		Stream:        contracts.WebSocketStreamRoomChat,
+		StreamID:      contracts.Ulid(roomID),
+		Seq:           int(snapshot.CurrentChatSeq),
+		SchemaVersion: schemaVersion,
+		Timestamp:     contracts.Timestamp(s.now().UTC()),
+		Payload:       snapshot,
+	}
+	if err := validateEnvelope(envelope); err != nil {
+		return err
+	}
+	return writer.WriteJSON(envelope)
+}
+
+func (s *WebSocketServer) writeGameSnapshot(
+	writer *connWriter,
 	connectionID string,
 	gameID string,
 	snapshot GameSnapshot,
@@ -232,21 +451,20 @@ func (s *WebSocketServer) writeSnapshot(
 	if err := validateEnvelope(envelope); err != nil {
 		return err
 	}
-	return conn.WriteJSON(envelope)
+	return writer.WriteJSON(envelope)
 }
 
-func (s *WebSocketServer) failConnection(conn *websocket.Conn, connectionID string, requestErr error) error {
+func (s *WebSocketServer) failConnection(writer *connWriter, connectionID string, requestErr error) error {
 	envelope := systemEnvelope(s.now().UTC(), map[string]any{
 		"message": safeRealtimeErrorMessage(requestErr),
 	})
 	envelope.EventType = "server.error"
 	envelope.EventID = contracts.EventID(s.ids.New())
 	envelope.StreamID = contracts.Ulid(connectionID)
-	_ = conn.WriteJSON(envelope)
-	return conn.WriteControl(
+	_ = writer.WriteJSON(envelope)
+	return writer.WriteControl(
 		websocket.CloseMessage,
 		websocket.FormatCloseMessage(closeCodeFor(requestErr), safeRealtimeErrorText(requestErr)),
-		time.Now().Add(time.Second),
 	)
 }
 

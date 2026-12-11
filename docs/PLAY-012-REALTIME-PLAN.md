@@ -2,7 +2,8 @@
 
 > 日期：2026-12-09
 > 状态：R1 DONE；R2 Contracts FROZEN；R3 Go Adapter DONE；R3b Go Runtime Outbox
-> Fanout DONE；R4A Ticket + `mvws.v1` Game Snapshot DONE；R4B / R4 Web / R5 NOT STARTED
+> Fanout DONE；R4A Ticket + `mvws.v1` Game Snapshot DONE；R4B-1 房间/聊天订阅快照 +
+> 心跳/背压 DONE；R4B-2 连接注册表与 Redis 订阅推送 NOT STARTED；R4 Web / R5 NOT STARTED
 > 边界：ADR-002/004/005/006 已按 Realtime R1 接受；R2 仅冻结契约，不实现
 > WebSocket。Memory、运营后台、PlayerContext 等仍 Proposed，不得冻结。
 
@@ -44,8 +45,9 @@
 - 业务仍使用 REST Projection / 轮询；Go Runtime commit 后 outbox fanout 已接入。
 - R4A 已提供 30 秒一次性 ticket、`mvws.v1` 握手授权和
   `game.subscribe -> game.snapshot` 的服务端能力。
-- 浏览器尚未切到 WebSocket；连接注册表、心跳、持续推送、慢消费者背压和
-  房间/聊天流未实现。
+- R4B-1 已提供 room.subscribe -> room.snapshot、room_chat.subscribe ->
+  room_chat.snapshot 的服务端快照能力和心跳/写超时背压；连接注册表、Redis
+  订阅推送和浏览器 reducer 仍未实现。
 - 不实现第二套实时状态管理，也不宣称 Exactly-once。
 
 ### 3.2 解阻顺序
@@ -57,7 +59,7 @@
 | R3 | Go Runtime 增加 Redis Pub/Sub 或 Stream 发布适配和授权 Viewer 快照重建 | DONE：Go adapter + miniredis tests |
 | R3b | Game Runtime commit 后授权 Viewer fanout + MySQL outbox 补偿 | DONE：Go integration + miniredis viewer fanout |
 | R4A | Ticket / `mvws.v1` 握手授权 / `game.subscribe -> game.snapshot` | DONE：Go ticket + WebSocket tests；GATE-WS 不通过 |
-| R4B | 房间与聊天流、连接注册表、心跳、持续推送和背压 | NOT STARTED |
+| R4B | 房间与聊天流、连接注册表、心跳、持续推送和背压 | PARTIAL：R4B-1 room/room_chat 订阅快照、心跳与写超时背压 DONE；连接注册表与 Redis 订阅推送 NOT STARTED |
 | R4 | Web 用“先快照、后增量”替换轮询，并保留 REST fallback | NOT STARTED：Web Vitest / Playwright 重连测试 |
 | R5 | E2E 覆盖断线重连、乱序去重、状态落后补偿和权限投影 | 双 Browser Context + 真实 MySQL |
 | R6 | 等待房聊天单独按 ADR-006 接入，不与游戏事件流混用 | 独立 contract 和测试 |
@@ -91,6 +93,14 @@
   `server.ready`、`game.subscribe` 授权和 `game.snapshot` 重建。实现覆盖
   ticket 绑定、限流、越权、malformed message、重用和 close code；真实
   Redis / 多实例部署仍 `NOT VERIFIED`。
-- 下一步：R4B 补齐房间/聊天流、连接注册表、心跳、持续推送和背压；随后
-  R4 Web 先快照、后增量替换轮询，并保留 REST fallback。不得让浏览器直接
-  信任 Redis 频道名。
+- R4B-1：Go `realtime` 新增 `RoomSnapshotProvider`，由 Room Runtime
+  `Projection + RoomEvents` 重建授权 room 快照，按 viewer 重新校验成员；
+  `ChatSnapshot` 以 `chat_seq` 边界重建等待房聊天快照并按升序返回。WS server
+  支持 `room.subscribe`、`room_chat.subscribe`、`game.subscribe`，payload
+  `room_id` / `game_id` 必须与 ticket claims 完全一致，否则 4004 关闭连接。
+  连接层新增互斥 writer、30 秒服务端 ping、65 秒读超时与 10 秒写超时；慢
+  消费者或无响应连接会被关闭，不缓存私有状态。R4B-1 不含连接注册表、Redis
+  订阅推送和 Web reducer；GATE-WS 仍不通过。
+- 下一步：R4B-2 补齐连接注册表、Redis 订阅桥接与持续推送；随后 R4 Web 先
+  快照、后增量替换轮询，并保留 REST fallback。不得让浏览器直接信任 Redis
+  频道名。

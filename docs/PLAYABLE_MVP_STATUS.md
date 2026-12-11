@@ -4,9 +4,10 @@
 > 状态类型：Current implementation index
 > 目标：以本地可启动、多人加入、完成一局推理游戏为当前开发主线。
 > 边界：DQ-22、DQ-20、ADR-001/007/008 与 AI DM 仍为 Proposed / 未批准门禁；
-> Realtime R1/R2/R3/R3b/R4A 已完成协议冻结、Go commit 后 outbox fanout、
-> ticket + `mvws.v1` 握手和 `game.subscribe -> game.snapshot`；Web reducer 与
-> 房间/聊天流仍待后续，GATE-WS 不通过。
+> Realtime R1/R2/R3/R3b/R4A/R4B-1 已完成协议冻结、Go commit 后 outbox fanout、
+> ticket + `mvws.v1` 握手、`game.subscribe -> game.snapshot` 以及
+> room/room_chat 订阅快照 + 心跳/背压；持续推送、连接注册表与 Web reducer
+> 仍待后续，GATE-WS 不通过。
 
 ## 1. 状态定义
 
@@ -73,7 +74,7 @@
 | Restart / Rematch | IMPLEMENTED / TESTED（Unit + Web） | 新 Room、同 Script Version、原参与者候选；DB Integration NOT VERIFIED |
 | Game History | IMPLEMENTED / TESTED（Unit + HTTP + Web） | G13/G14 历史列表与详情；MySQL Integration NOT VERIFIED |
 | Replay | PARTIAL | Result/Events 可读；完整 Replay API 未实现 |
-| WebSocket | CONTRACT FROZEN / SERVER PARTIAL（R4A） | REALTIME-R2/R3/R3b/R4A；ticket、握手授权与 game.snapshot 已有 Go 测试，GATE-WS 未通过 |
+| WebSocket | CONTRACT FROZEN / SERVER PARTIAL（R4A+R4B-1） | REALTIME-R2/R3/R3b/R4A/R4B-1；ticket、握手授权、game/room/room_chat 快照与心跳背压已有 Go 测试，GATE-WS 未通过 |
 
 ### 3.2 Frontend Page Matrix
 
@@ -137,8 +138,9 @@
 1. 游戏历史基础查询与页面已实现；真实 MySQL/API/Browser E2E 尚未验证。
 2. Rematch 的真实 MySQL/API/Browser E2E 尚未验证。
 3. WebSocket Envelope、事件/状态版本、pause/resume 和 room_chat 契约已由 REALTIME-R2 冻结。
-4. R4A 已实现 game 订阅快照的 WS server；持续事件推送、HTTP 控制命令、
-   房间/聊天流、Web snapshot/delta 和重连 E2E 尚未实现，GATE-WS 不通过。
+4. R4A/R4B-1 已实现 game/room/room_chat 订阅快照的 WS server 和心跳背压；
+   持续事件推送、连接注册表、HTTP 控制命令、Web snapshot/delta 和重连 E2E
+   尚未实现，GATE-WS 不通过。
 5. Docker Runtime/Compose 首次启动已按当前策略 DEFERRED，不作为 Feature Complete
    的前置；真实 MySQL Integration 仍 `NOT VERIFIED`。
 6. 本机 MySQL 开发凭据不可用，Go API 与 Seed 都只能验证到清晰的连接失败点。
@@ -150,7 +152,7 @@
 | 1. 启动链路 | Web/API/MySQL/Redis 可本地启动 | PARTIAL | Docker 一键启动、Migration、Health 全通过 |
 | 2. 用户与房间 | 注册到等待房完整可用 | PARTIAL | 两浏览器加入/聊天/准备/开局通过 |
 | 3. 核心游戏 | 角色、阶段、行动、投票、结算 | PARTIAL | 一局最小剧本全流程通过 |
-| 4. 实时交互 | WebSocket、重连、事件补偿 | OUTBOX FANOUT + R4A TICKET/GAME SNAPSHOT DONE；ROOM/CHAT/PUSH/WEB REDUCER PENDING | R4B/R4/R5 实现与 GATE-WS 验收 |
+| 4. 实时交互 | WebSocket、重连、事件补偿 | OUTBOX FANOUT + R4A/R4B-1 SNAPSHOT/HEARTBEAT DONE；REGISTRY/PUSH/WEB REDUCER PENDING | R4B-2/R4/R5 实现与 GATE-WS 验收 |
 | 5. 前端体验 | 完整玩家界面 | PARTIAL | 登录到结算全部真实 API 驱动 |
 | 6. 预置流程 | 非 AI 可玩剧本 | IMPLEMENTED / UNIT-TESTED；DB NOT VERIFIED | 可重复 Seed 与游戏启动验证 |
 | 7. 集成测试 | 多玩家完整闭环 | DONE（PLAY-008） | Playwright 双上下文 + 真实 MySQL/API/Web |
@@ -227,7 +229,7 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 | Search 自动推进 | VERIFIED / TESTED | B 搜查后所有玩家配额耗尽，Go Runtime 自动进入 vote |
 | 非法行动保护 | VERIFIED / TESTED | Search 阶段非法 vote 被拒绝且 state_version 不变 |
 | 结算 / History / Rematch | VERIFIED / TESTED | 双浏览器完整 lifecycle E2E 继续通过 |
-| Realtime 协议 | CONTRACT FROZEN / GO COMMIT-OUTBOX IMPLEMENTED | ADR-002/004/005/006 Accepted；Redis adapter、snapshot primitive、viewer fanout 和 outbox 补偿已测试；WS / Web reducer 未实现 |
+| Realtime 协议 | CONTRACT FROZEN / GO COMMIT-OUTBOX + R4B-1 SNAPSHOT IMPLEMENTED | ADR-002/004/005/006 Accepted；Redis adapter、snapshot primitive、viewer fanout、outbox 补偿和 room/room_chat 订阅快照已测试；持续推送 / Web reducer 未实现 |
 
 ### 18.2 实现边界
 
@@ -235,8 +237,8 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
   seed 计数，避免覆盖已有数据。既有旧库需清理 Demo 行后重播 Seed。
 - Go Runtime 仍是唯一游戏状态权威来源；前端没有新增第二状态管理。
 - Search phase 自动推进仍由 `allSearchQuotasExhausted` 判断，不使用前端推进。
-- 状态同步继续使用 REST Projection 和轮询；未新增 WebSocket、SSE 或 Realtime
-  协议实现。
+- R4B-1 已实现 WS room/room_chat 订阅快照服务端能力；前端状态同步仍使用
+  REST Projection 和轮询，未新增 SSE 或第二套状态管理。
 - Docker/Compose 与生产环境继续 `NOT VERIFIED`。
 
 ---

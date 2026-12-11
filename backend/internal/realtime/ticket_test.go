@@ -45,12 +45,68 @@ type fakeRoomTicketSource struct {
 	err        error
 	actor      string
 	roomID     string
+	eventSeq   uint64
+	events     []room.RoomEventView
+	messages   []room.MessageView
+	messagesCall int
 }
 
 func (f *fakeRoomTicketSource) Projection(_ context.Context, actor string, roomID string) (room.Projection, error) {
 	f.actor = actor
 	f.roomID = roomID
 	return f.projection, f.err
+}
+
+func (f *fakeRoomTicketSource) RoomEvents(
+	_ context.Context,
+	actor string,
+	roomID string,
+	afterSeq uint64,
+	limit int,
+) ([]room.RoomEventView, uint64, error) {
+	f.actor, f.roomID = actor, roomID
+	filtered := make([]room.RoomEventView, 0, len(f.events))
+	current := afterSeq
+	for _, event := range f.events {
+		if event.Seq > afterSeq && uint64(len(filtered)) < uint64(limit) {
+			filtered = append(filtered, event)
+			current = event.Seq
+		}
+	}
+	return filtered, current, nil
+}
+
+func (f *fakeRoomTicketSource) Messages(
+	_ context.Context,
+	actor string,
+	roomID string,
+	cursor *uint64,
+	limit int,
+) (room.MessagePage, error) {
+	f.actor, f.roomID = actor, roomID
+	f.messagesCall++
+	items := make([]room.MessageView, 0, limit)
+	start := 0
+	if cursor != nil {
+		for index, message := range f.messages {
+			if message.ChatSeq < *cursor {
+				start = index
+				break
+			}
+		}
+	}
+	for _, message := range f.messages[start:] {
+		if len(items) >= limit {
+			break
+		}
+		items = append(items, message)
+	}
+	var nextCursor *uint64
+	if start+len(items) < len(f.messages) {
+		value := f.messages[start+len(items)-1].ChatSeq
+		nextCursor = &value
+	}
+	return room.MessagePage{Items: items, NextCursor: nextCursor}, nil
 }
 
 type fakeTicketGameSource struct {
@@ -276,7 +332,7 @@ func TestWebSocketHandshakeAuthorizationAndGameSnapshot(t *testing.T) {
 		t.Fatalf("Issue() error = %v", err)
 	}
 
-	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), []string{"https://app.test"}, nil)
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), []string{"https://app.test"}, nil)
 	apiServer := httptest.NewServer(wsServer)
 	t.Cleanup(apiServer.Close)
 
@@ -335,7 +391,7 @@ func TestWebSocketHandshakeFailures(t *testing.T) {
 		t.Fatalf("Issue() error = %v", err)
 	}
 
-	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), []string{"https://app.test"}, nil)
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), []string{"https://app.test"}, nil)
 	apiServer := httptest.NewServer(wsServer)
 	t.Cleanup(apiServer.Close)
 	url := newWebsocketURL(apiServer)
@@ -363,7 +419,7 @@ func TestWebSocketRejectsUnauthorizedGame(t *testing.T) {
 		t.Fatalf("Issue() error = %v", err)
 	}
 
-	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), nil, nil)
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), nil, nil)
 	apiServer := httptest.NewServer(wsServer)
 	t.Cleanup(apiServer.Close)
 	conn, _, err := dialRealtime(t, newWebsocketURL(apiServer), nil, ProtocolVersion, ticketSubprotocolPrefix+result.Ticket)
@@ -402,7 +458,7 @@ func TestWebSocketRejectsTicketWithoutGameBinding(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Issue() error = %v", err)
 	}
-	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), nil, nil)
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), nil, nil)
 	apiServer := httptest.NewServer(wsServer)
 	t.Cleanup(apiServer.Close)
 	conn, _, err := dialRealtime(t, newWebsocketURL(apiServer), nil, ProtocolVersion, ticketSubprotocolPrefix+result.Ticket)
@@ -435,7 +491,7 @@ func TestWebSocketRejectsMalformedMessage(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Issue() error = %v", err)
 	}
-	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), nil, nil)
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), nil, nil)
 	apiServer := httptest.NewServer(wsServer)
 	t.Cleanup(apiServer.Close)
 	conn, _, err := dialRealtime(t, newWebsocketURL(apiServer), nil, ProtocolVersion, ticketSubprotocolPrefix+result.Ticket)
@@ -462,7 +518,7 @@ func TestWebSocketTicketReuse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Issue() error = %v", err)
 	}
-	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), nil, nil)
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), nil, nil)
 	apiServer := httptest.NewServer(wsServer)
 	t.Cleanup(apiServer.Close)
 	url := newWebsocketURL(apiServer)

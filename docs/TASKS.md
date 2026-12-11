@@ -633,6 +633,35 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
   - **剩余风险**：无房间和聊天流、无持续事件推送集成、无重连 / 断线 / 背压
     E2E；GATE-WS 不通过；生产 Redis / 多实例 NOT VERIFIED。
 
+- `REALTIME-R4B-1`：room / room_chat 订阅快照、连接心跳与慢消费者背压。
+  - **状态**：`DONE`；仅覆盖 R4B-1 服务端范围，不宣称 GATE-WS 通过，
+    `P1-GO-006` 继续保持 `DOING`。
+  - **Decision**：MySQL / Room Runtime / Game Runtime 继续唯一权威；Redis
+    只是非权威扇出通道；不修改 DQ / Proposed ADR；不宣称 exactly-once。
+  - **实际变更**：`backend/internal/realtime/room_snapshot.go`、
+    `room_subscription_test.go`、`websocket.go`、`ticket_test.go`、
+    `backend/cmd/realtime-runtime/main.go`。
+  - **实现语义**：`RoomSnapshotProvider` 调用 Room Runtime
+    `Projection + RoomEvents` 重建授权 room 快照，并返回
+    `has_more` 增量边界；`ChatSnapshot` 从最新消息按 `chat_seq` 向前分页，
+    只返回 `last_chat_seq` 之后的消息且升序排列，快照上限 300 条。
+    WS server 在 `game.subscribe` 之外接受 `room.subscribe` 与
+    `room_chat.subscribe`；payload `room_id` 必须与 ticket claims 的
+    `room_id` 一致，否则返回 `FORBIDDEN_VIEW` 并以 4004 关闭连接。
+    连接层使用互斥 writer 序列化帧，服务端每 30 秒 ping、65 秒读超时、
+    10 秒写超时；写失败或无响应连接被关闭，避免慢消费者占用资源。
+  - **明确未实现**：连接注册表、Redis 订阅桥接与持续事件推送、
+    `resync.request` / `heartbeat.ping` 控制消息、Session 撤销广播和
+    Web reducer；这些保持 R4B-2 / R4 / R5。
+  - **测试命令**：`go build ./...`、`go vet ./...`、`go test ./... -count=1`。
+  - **测试结果**：Go build / vet / 全量 tests PASS；realtime 27 tests PASS，
+    覆盖 room 快照、聊天快照升序与 chat_seq 边界、房间越权关闭、不支持流
+    关闭和 ping 后连接存活；本轮未修改 SQL / Contracts，database 与
+    contracts check 不触发。本机无 Docker，真实 Redis / MySQL / 多实例 WS
+    部署为 `NOT VERIFIED`。
+  - **剩余风险**：无持续事件推送集成、无重连 / 断线 / 背压 E2E；GATE-WS
+    不通过；生产 Redis / 多实例 NOT VERIFIED。
+
 - `PLAY-008`：两浏览器完整 Playwright 闭环。
   - **状态**：`DONE`；真实 MySQL/API/浏览器闭环已验证，Docker/Compose 仍不在本轮范围。
   - **实际变更**：新增 `tests/e2e/game-lifecycle.e2e.spec.ts`；验证双独立

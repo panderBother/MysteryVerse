@@ -1723,16 +1723,22 @@ const socket = new WebSocket(
 
 不要在 URL 中携带 ticket。若网关不支持子协议传 ticket，可改用首帧 `client.auth`，但服务端在认证成功前不得推送任何房间数据。
 
-R4A 当前服务端边界：
+R4B-1 当前服务端边界：
 
 - 已实现 Session + CSRF 获取 30 秒一次性 ticket、`mvws.v1` 子协议、Origin 校验、
-  room/game 绑定、`server.ready`、`game.subscribe -> game.snapshot` 和
+  room/game 绑定、`server.ready`、`game.subscribe -> game.snapshot`、
+  `room.subscribe -> room.snapshot`、`room_chat.subscribe -> room_chat.snapshot`、
+  服务端 ping 心跳、读/写超时、慢消费者关闭和
   `4001/4002/4004/4008/1008/1011` close code 映射。
-- 尚未实现 `room.subscribe`、`room_chat.subscribe`、房间/聊天快照、持续事件
-  推送、心跳、连接注册表、慢消费者背压、Session 撤销广播和浏览器 reducer。
-- WebSocket 快照必须由 Game Runtime `Projection + Events` 重建；Redis 不是
-  快照或权威状态源。客户端仍需以 MySQL/REST 投影为补偿依据。
-- 本节实现边界不改变已冻结契约；GATE-WS 不因 R4A 通过。
+- `room.subscribe` 与 `room_chat.subscribe` 的 payload `room_id` 必须与 ticket
+  claims 的 `room_id` 完全一致；`game_id` 必须与 `game_id` claim 一致，越权以
+  `FORBIDDEN_VIEW` 关闭连接。room 快照由 Room Runtime `Projection + RoomEvents`
+  重建；room_chat 快照由 `room_messages.chat_seq` 边界重建，不缓存私有状态。
+- 尚未实现持续事件推送（Redis 订阅桥接）、连接注册表、`resync.request` /
+  `heartbeat.ping` 控制消息、Session 撤销广播和浏览器 reducer。
+- WebSocket 快照必须由权威 Runtime 重建；Redis 不是快照或权威状态源。客户端
+  仍需以 MySQL/REST 投影为补偿依据。
+- 本节实现边界不改变已冻结契约；GATE-WS 不因 R4B-1 通过。
 
 ### 8.2 统一消息信封
 
@@ -1797,14 +1803,37 @@ R4A 当前服务端边界：
   "schema_version": 1,
   "payload": {
     "room_id": "01J9Z3K4M7Q2R8T5V6W1X80000",
-    "last_room_seq": 12
+    "last_room_seq": 12,
+    "protocol_version": "mvws.v1"
   }
 }
 ```
 
-服务端再次校验成员，返回 `room.snapshot` 或增量 `room.event`。
+服务端再次校验成员；R4B-1 实现返回按 viewer 重建的 `room.snapshot`，
+增量 `room.event` 转发仍由 R4B-2 持续推送实现。`room_id` 与 ticket claims
+不一致时返回 `server.error` 并关闭连接。
 
-#### 8.3.2 `game.subscribe`
+#### 8.3.2 `room_chat.subscribe`
+
+```json
+{
+  "event_type": "room_chat.subscribe",
+  "request_id": "01J9Z3K4M7Q2R8T5V6W1X21000",
+  "schema_version": 1,
+  "payload": {
+    "room_id": "01J9Z3K4M7Q2R8T5V6W1X80000",
+    "last_chat_seq": 18,
+    "protocol_version": "mvws.v1"
+  }
+}
+```
+
+R4B-1 实现返回按 `chat_seq` 边界重建的 `room_chat.snapshot`：消息按
+`chat_seq` 升序排列，`seq` 字段为当前最大 `chat_seq`，`has_more` 表示
+快照被截断、需继续通过 REST 游标补齐。持续 `room.message_received`
+转发由 R4B-2 实现。
+
+#### 8.3.3 `game.subscribe`
 
 ```json
 {
@@ -1827,7 +1856,7 @@ R4A 实现要求：服务端先校验 ticket 的 `game_id` 与消息 `game_id` �
 `game.snapshot`，不通过 WebSocket 直接转发 Redis 原始事件；`room.subscribe`
 和增量补偿仍由后续任务实现。
 
-#### 8.3.3 `resync.request`
+#### 8.3.4 `resync.request`
 
 ```json
 {
@@ -1847,7 +1876,7 @@ R4A 实现要求：服务端先校验 ticket 的 `game_id` 与消息 `game_id` �
 
 大快照优先通过 HTTP `GET /api/v1/games/{game_id}/projection` 或 `POST /reconnect` 获取，不通过单条 WebSocket 消息塞入。
 
-#### 8.3.4 `heartbeat.ping`
+#### 8.3.5 `heartbeat.ping`
 
 ```json
 {
@@ -1862,7 +1891,7 @@ R4A 实现要求：服务端先校验 ticket 的 `game_id` 与消息 `game_id` �
 
 服务端返回 `heartbeat.pong`，包含 `server_time` 和当前 room/game seq。
 
-#### 8.3.5 `message.ack`
+#### 8.3.6 `message.ack`
 
 ```json
 {
