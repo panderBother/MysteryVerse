@@ -92,6 +92,17 @@ func main() {
 	roomHandler.RegisterRoutes(root, identityHandler)
 	gameHandler.RegisterRoutes(root, identityHandler)
 	rematchHandler.RegisterRoutes(root, identityHandler)
+	realtimeTicketHandler := realtime.NewTicketHandler(
+		realtime.NewTicketService(
+			roomService,
+			gameRuntime,
+			realtime.NewMySQLGameRoomSource(repository),
+			realtime.NewTicketStore(redisClient),
+			limiter,
+			cfg.RealtimeWSURL,
+		),
+	)
+	realtimeTicketHandler.RegisterRoutes(root, identityHandler)
 	historyHandler.RegisterRoutes(root, identityHandler)
 	scriptHandler.RegisterRoutes(root, identityHandler)
 

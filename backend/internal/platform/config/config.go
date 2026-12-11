@@ -26,6 +26,7 @@ type Config struct {
 	MySQL           MySQLConfig
 	Redis           RedisConfig
 	Auth            AuthConfig
+	RealtimeWSURL   string
 	Secrets         SecretConfig
 }
 
@@ -116,6 +117,7 @@ func Load(serviceName string) (Config, error) {
 	switch serviceName {
 	case ServiceAPI:
 		cfg.HTTPAddr = envOrDefault("GO_API_ADDR", ":8080")
+		cfg.RealtimeWSURL = envOrDefault("GO_REALTIME_WS_URL", "ws://127.0.0.1:8081/ws/v1")
 	case ServiceRealtimeRuntime:
 		cfg.HTTPAddr = envOrDefault("GO_REALTIME_RUNTIME_ADDR", ":8081")
 	case ServiceWorker, ServiceMigrator, ServiceSeeder:

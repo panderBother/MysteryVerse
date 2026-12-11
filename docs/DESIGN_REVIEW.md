@@ -1724,3 +1724,36 @@ R3B 将 MySQL 权威事件持久化接到 commit 后的授权 Redis 扇出，但
 | GATE-GAMESTATE | 不通过：仅新增事件扇出补偿，不改变权威游戏状态语义 |
 | Exactly-once | 不宣称；只提供 MySQL outbox + Redis 有损扇出的 at-least-once 基础 |
 | 生产 Realtime | NOT VERIFIED：当前集成测试使用真实 MySQL Runtime + miniredis fanout，非生产 Redis / 多实例 |
+
+
+## 22. Realtime R4A 实现边界审查
+
+### 22.1 实现结论
+
+R4A 将服务端实时链路推进到“ticket -> `mvws.v1` 握手授权 ->
+`game.subscribe -> game.snapshot`”，但仍只是一个窄入口：
+
+- Ticket 经 Session + CSRF、房间成员、closed room、game-room 绑定和 active
+  player 校验后签发；TTL 30 秒，Redis 只存 token SHA-256 key 和 claims，
+  `GETDEL` 保证一次性消费。
+- WS 校验 Origin、`mvws.v1` 和 ticket 子协议，只回选 `mvws.v1`；认证成功前
+  不暴露房间数据。
+- `game.subscribe` 必须匹配 ticket 的 game 绑定；快照由 Game Runtime
+  `Projection + Events` 按 viewer 重建，Redis 不承载快照或权威状态。
+- close code 映射保持 auth、ticket、forbidden、protocol、policy 和
+  dependency/internal 分层。
+
+### 22.2 门禁与风险
+
+| 项目 | 结论 |
+| --- | --- |
+| ADR-002 / 004 / 005 / 006 | 保持 Accepted，本轮未修改语义 |
+| DQ / Proposed ADR | 保持不变 |
+| GATE-WS | 不通过：缺少房间/聊天流、持续事件推送、心跳、连接注册表、背压、Session 撤销广播和重连 E2E |
+| GATE-GAMESTATE | 不通过：未改变权威状态语义 |
+| Exactly-once | 不宣称；WS 只做一次性 ticket，快照仍是重建补偿机制 |
+| 生产 Realtime | NOT VERIFIED：本机无 Docker，真实 Redis / MySQL / 多实例 WS 部署未验证 |
+
+R4B 不得让浏览器直接订阅 Redis，也不得把 Web reducer 切换描述为
+GATE-WS 验收；必须先补齐房间/聊天流、连接注册表、心跳、持续推送和背压，
+再进入重连与权限投影 E2E。

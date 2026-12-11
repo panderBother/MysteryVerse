@@ -1031,6 +1031,7 @@ deadline 可触发推进。客户端不能提交阶段序号、事件、身份�
 - 权限规则：ticket 绑定 user + room + purpose + nonce；只能用于一次握手；不写入 LocalStorage。
 - 错误码：`NOT_ROOM_MEMBER`、`ROOM_CLOSED`、`GAME_NOT_FOUND`、`PROTOCOL_UNSUPPORTED`、`RATE_LIMITED`。
 - 幂等性：GET 语义，POST 可带 `Idempotency-Key`；ticket 短时且单次使用，重试可生成新 ticket。
+- R4A 实现边界：Go 实现的 ticket TTL 为 30 秒；ticket 是 opaque random bearer token，Redis key 使用 token SHA-256，不持久化原始 token。Redis `GETDEL` 保证同一 ticket 只能成功握手一次。服务端只保存并校验 `user_id/room_id/game_id` 绑定；token 本身不得进入 URL、LocalStorage 或日志。
 
 #### R12 房间事件补偿
 
@@ -1722,6 +1723,17 @@ const socket = new WebSocket(
 
 不要在 URL 中携带 ticket。若网关不支持子协议传 ticket，可改用首帧 `client.auth`，但服务端在认证成功前不得推送任何房间数据。
 
+R4A 当前服务端边界：
+
+- 已实现 Session + CSRF 获取 30 秒一次性 ticket、`mvws.v1` 子协议、Origin 校验、
+  room/game 绑定、`server.ready`、`game.subscribe -> game.snapshot` 和
+  `4001/4002/4004/4008/1008/1011` close code 映射。
+- 尚未实现 `room.subscribe`、`room_chat.subscribe`、房间/聊天快照、持续事件
+  推送、心跳、连接注册表、慢消费者背压、Session 撤销广播和浏览器 reducer。
+- WebSocket 快照必须由 Game Runtime `Projection + Events` 重建；Redis 不是
+  快照或权威状态源。客户端仍需以 MySQL/REST 投影为补偿依据。
+- 本节实现边界不改变已冻结契约；GATE-WS 不因 R4A 通过。
+
 ### 8.2 统一消息信封
 
 ```json
@@ -1809,6 +1821,11 @@ const socket = new WebSocket(
 ```
 
 服务端校验当前席位、角色和 game 归属后返回 `game.snapshot` 或增量。
+
+R4A 实现要求：服务端先校验 ticket 的 `game_id` 与消息 `game_id` 完全一致，
+再调用 Game Runtime `Projection + Events` 重建授权快照。当前实现返回完整
+`game.snapshot`，不通过 WebSocket 直接转发 Redis 原始事件；`room.subscribe`
+和增量补偿仍由后续任务实现。
 
 #### 8.3.3 `resync.request`
 

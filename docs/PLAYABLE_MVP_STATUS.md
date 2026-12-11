@@ -4,7 +4,9 @@
 > 状态类型：Current implementation index
 > 目标：以本地可启动、多人加入、完成一局推理游戏为当前开发主线。
 > 边界：DQ-22、DQ-20、ADR-001/007/008 与 AI DM 仍为 Proposed / 未批准门禁；
-> Realtime R1/R2/R3/R3b 已完成协议冻结与 Go commit 后 outbox fanout；WS server 与 Web reducer 仍待 R4/R5。
+> Realtime R1/R2/R3/R3b/R4A 已完成协议冻结、Go commit 后 outbox fanout、
+> ticket + `mvws.v1` 握手和 `game.subscribe -> game.snapshot`；Web reducer 与
+> 房间/聊天流仍待后续，GATE-WS 不通过。
 
 ## 1. 状态定义
 
@@ -71,7 +73,7 @@
 | Restart / Rematch | IMPLEMENTED / TESTED（Unit + Web） | 新 Room、同 Script Version、原参与者候选；DB Integration NOT VERIFIED |
 | Game History | IMPLEMENTED / TESTED（Unit + HTTP + Web） | G13/G14 历史列表与详情；MySQL Integration NOT VERIFIED |
 | Replay | PARTIAL | Result/Events 可读；完整 Replay API 未实现 |
-| WebSocket | CONTRACT FROZEN / SERVER NOT IMPLEMENTED | REALTIME-R2/R3/R3b；Redis viewer fanout 与 outbox 补偿已接入 Go，GATE-WS 未通过 |
+| WebSocket | CONTRACT FROZEN / SERVER PARTIAL（R4A） | REALTIME-R2/R3/R3b/R4A；ticket、握手授权与 game.snapshot 已有 Go 测试，GATE-WS 未通过 |
 
 ### 3.2 Frontend Page Matrix
 
@@ -135,7 +137,8 @@
 1. 游戏历史基础查询与页面已实现；真实 MySQL/API/Browser E2E 尚未验证。
 2. Rematch 的真实 MySQL/API/Browser E2E 尚未验证。
 3. WebSocket Envelope、事件/状态版本、pause/resume 和 room_chat 契约已由 REALTIME-R2 冻结。
-4. 对应服务器、Redis 扇出、HTTP 控制命令、Web snapshot/delta 和重连 E2E 尚未实现，GATE-WS 不通过。
+4. R4A 已实现 game 订阅快照的 WS server；持续事件推送、HTTP 控制命令、
+   房间/聊天流、Web snapshot/delta 和重连 E2E 尚未实现，GATE-WS 不通过。
 5. Docker Runtime/Compose 首次启动已按当前策略 DEFERRED，不作为 Feature Complete
    的前置；真实 MySQL Integration 仍 `NOT VERIFIED`。
 6. 本机 MySQL 开发凭据不可用，Go API 与 Seed 都只能验证到清晰的连接失败点。
@@ -147,7 +150,7 @@
 | 1. 启动链路 | Web/API/MySQL/Redis 可本地启动 | PARTIAL | Docker 一键启动、Migration、Health 全通过 |
 | 2. 用户与房间 | 注册到等待房完整可用 | PARTIAL | 两浏览器加入/聊天/准备/开局通过 |
 | 3. 核心游戏 | 角色、阶段、行动、投票、结算 | PARTIAL | 一局最小剧本全流程通过 |
-| 4. 实时交互 | WebSocket、重连、事件补偿 | GO COMMIT-OUTBOX FANOUT DONE；WS/WEB REDUCER PENDING | R4/R5 实现与 GATE-WS 验收 |
+| 4. 实时交互 | WebSocket、重连、事件补偿 | OUTBOX FANOUT + R4A TICKET/GAME SNAPSHOT DONE；ROOM/CHAT/PUSH/WEB REDUCER PENDING | R4B/R4/R5 实现与 GATE-WS 验收 |
 | 5. 前端体验 | 完整玩家界面 | PARTIAL | 登录到结算全部真实 API 驱动 |
 | 6. 预置流程 | 非 AI 可玩剧本 | IMPLEMENTED / UNIT-TESTED；DB NOT VERIFIED | 可重复 Seed 与游戏启动验证 |
 | 7. 集成测试 | 多玩家完整闭环 | DONE（PLAY-008） | Playwright 双上下文 + 真实 MySQL/API/Web |
@@ -254,10 +257,11 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 
 ### 19.2 未实现边界
 
-- GATE-WS 仍未通过；没有 WebSocket server、ticket/auth、Web snapshot reducer、
-  delta reducer 或重连补偿实现。Go 端 Envelope 校验 / 频道适配 / 授权快照
-  primitive 已由 REALTIME-R3 实现；业务事务后 Redis viewer fanout 和
-  MySQL outbox 补偿已由 REALTIME-R3B 实现。
+- GATE-WS 仍未通过。R4A 已提供 30 秒单次 ticket、`mvws.v1` Origin/子协议
+  握手和 `game.subscribe -> game.snapshot`，但 Web snapshot reducer、
+  连接注册表、心跳、背压、房间/聊天流和持续事件推送仍缺失。Redis 扇出
+  adapter 和授权快照 primitive 已由 REALTIME-R3 实现；业务事务后 Redis
+  viewer fanout 和 MySQL outbox 补偿已由 REALTIME-R3B 实现。
 - `pause/resume` HTTP 控制命令、Timer Worker 和 `room_chat` 广播仍未实现。
 - AI progress / AI stream 只保留字段生命周期，不进入 MVP 实现门禁。
 - 完整游戏事件 payload 目录、Memory、运营后台和 PlayerContext 契约继续受
@@ -308,3 +312,29 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
   不宣称 exactly-once。
 - 当前 Redis 验证仍为 miniredis / 本机可配置进程接入，不是生产 Redis、双实例
   或多实例竞态验证。
+
+
+## 22. Realtime R4A WebSocket Ticket and Game Snapshot
+
+### 22.1 实现结论
+
+R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链路：
+
+- `POST /api/v1/realtime/tickets` 受 Session + CSRF 保护，限制每用户
+  30 次/分钟，校验房间未关闭、active member、game 归属和 active player。
+- Ticket TTL 30 秒；token 为 opaque random bearer token，Redis 只保存
+  claims 和 token SHA-256 key，`GETDEL` 保证单次消费。
+- WS 使用 `/ws/v1`、`mvws.v1` 和 `mvws.ticket.<token>` 子协议；校验 Origin、
+  协议、room/game 绑定后发送 `server.ready`。
+- 仅支持 `game.subscribe`；`game_id` 必须与 ticket 一致，服务端调用 Game
+  Runtime `Projection + Events` 生成 viewer-scoped `game.snapshot`。
+- 关闭码对齐 auth `4001`、ticket invalid/reuse `4002`、forbidden `4004`、
+  protocol `4008`、policy `1008` 和 dependency/internal `1011`。
+
+### 22.2 未实现边界
+
+- 没有 `room.subscribe`、`room_chat` 广播、持续事件推送、心跳、连接注册表
+  或慢消费者背压；浏览器 reducer 和 Web 切换未实现。
+- 没有 REST fallback 与 WS 的重连、乱序、状态落后 E2E。
+- GATE-WS 不通过；不宣称 Exactly-once。真实 Redis / MySQL / 多实例 WS
+  部署为 `NOT VERIFIED`。

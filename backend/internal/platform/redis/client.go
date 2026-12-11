@@ -118,6 +118,27 @@ func (c *Client) GetJSON(ctx context.Context, key string, destination any) error
 	return nil
 }
 
+func (c *Client) ConsumeJSON(ctx context.Context, key string, destination any) error {
+	redisKey, err := c.key(key)
+	if err != nil {
+		return err
+	}
+	payload, err := c.client.GetDel(ctx, redisKey).Bytes()
+	if errors.Is(err, goredis.Nil) {
+		return ErrNotFound
+	}
+	if err != nil {
+		return mapError(err)
+	}
+	if err := json.Unmarshal(payload, destination); err != nil {
+		return &Error{
+			Code:    CodeRedisError,
+			Message: "The Redis value could not be decoded.",
+			Cause:   err,
+		}
+	}
+	return nil
+}
 func (c *Client) SetPresence(ctx context.Context, scope string, actorID string, ttl time.Duration) error {
 	if ttl <= 0 {
 		return fmt.Errorf("presence requires a positive ttl")

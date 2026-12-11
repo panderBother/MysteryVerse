@@ -598,6 +598,41 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     room_chat、R4 Web snapshot/delta reducer 和真实 Redis / 多实例部署验证；
     at-least-once 交付需客户端 `event_id` 去重和快照补偿。
 
+- `REALTIME-R4A`：WebSocket ticket、`mvws.v1` 握手、game 订阅和 game.snapshot。
+  - **状态**：`DONE`；仅为 Realtime R4A 服务端里程碑，不宣称 GATE-WS 通过，
+    `P1-GO-006` 继续保持 `DOING`。
+  - **Decision**：MySQL / Game Runtime 继续唯一权威；Redis 只保存一次性
+    ticket claims 和非权威扇出；不修改 DQ / Proposed ADR；不宣称 exactly-once。
+  - **实际变更**：
+    `backend/internal/realtime/ticket.go`、`ticket_service.go`、`http_ticket.go`、
+    `http_errors.go`、`websocket.go`、`game_room.go`、`ticket_test.go`；
+    `backend/internal/platform/redis/client.go`、
+    `backend/internal/identity/http.go`、
+    `backend/internal/platform/config/config.go`、
+    `backend/cmd/api/main.go`、`backend/cmd/realtime-runtime/main.go`；
+    `backend/go.mod`、`backend/go.sum`。
+  - **实现语义**：`POST /api/v1/realtime/tickets` 受 Session + CSRF 保护，校验
+    `mvws.v1`、房间存在、closed/cancelled/aborted 拒绝、active room member、
+    `game_id -> room_id` 绑定和 active game player；ticket TTL 30 秒。
+    Redis 只保存 claims，key 为随机 token 的 SHA-256；`GETDEL` 保证单次消费，
+    bearer token 不落库。WS 握手校验 Origin、`mvws.v1` 子协议、
+    `mvws.ticket.<token>`、room/game 绑定；成功发送 `server.ready`。
+    R4A 只接受 `game.subscribe`，`game_id` 必须与 ticket 一致，随后调用
+    Game Runtime `Projection + Events` 返回按 viewer 重建的 `game.snapshot`。
+  - **明确未实现**：`room.subscribe`、`room_chat` 广播、Redis 订阅推送、
+    连接注册表、心跳、慢消费者背压和 Web reducer；这些保持 R4B/R5。
+  - **测试命令**：`go build ./...`、`go vet ./...`、
+    `go test ./... -count=1`、`go test ./internal/realtime -count=1 -v`、
+    `./scripts/database.ps1 check`、`./scripts/contracts.ps1 check`。
+  - **测试结果**：Go build / vet / 全量 tests PASS；realtime 22 tests PASS，
+    覆盖 ticket 绑定、哈希 key、限流、单次消费、Origin / 子协议 / game 越权、
+    malformed message、close code 和 game snapshot；SQLC generate 无漂移；
+    Contracts check PASS（148 definitions，Python 11 passed，TS 28 passed）。
+    Web 业务检查未触发：本轮未修改 Web。本机无 Docker，真实 Redis / MySQL /
+    多实例 WS 部署为 `NOT VERIFIED`。
+  - **剩余风险**：无房间和聊天流、无持续事件推送集成、无重连 / 断线 / 背压
+    E2E；GATE-WS 不通过；生产 Redis / 多实例 NOT VERIFIED。
+
 - `PLAY-008`：两浏览器完整 Playwright 闭环。
   - **状态**：`DONE`；真实 MySQL/API/浏览器闭环已验证，Docker/Compose 仍不在本轮范围。
   - **实际变更**：新增 `tests/e2e/game-lifecycle.e2e.spec.ts`；验证双独立
@@ -1173,7 +1208,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **阶段**：Phase 1
 - **优先级**：P0
 - **类型**：Go
-- **状态**：BLOCKED
+- **状态**：DOING
 - **任务描述**：实现 R11 与 `mvws.v1` 握手、短时单次 ticket、Origin/协议校验、room/game subscribe 和 connection registry。
 - **前置依赖**：P1-DB-001、P1-GO-001、P1-GO-005
 - **相关文档**：API_DESIGN §8.1-§8.4；TECH_DESIGN §11.1-§11.3、§11.10
@@ -1186,6 +1221,11 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **验收标准**：GATE-WS 的鉴权部分通过，客户端只收到已授权频道。
 - **Definition of Done**：全局 DoD + WS 安全与协议测试通过。
 - **并行执行条件**：可与 P1-GO-008 并行，广播依赖后者。
+- **当前进展（2026-12-11 Realtime R4A）**：R11 ticket、Session/CSRF、房间成员
+  与 game 绑定校验、30 秒单次 ticket、`mvws.v1` Origin/子协议握手、
+  `server.ready`、`game.subscribe -> game.snapshot` 和 close code 已实现；
+  GATE-WS 不通过。仍缺 room/room_chat 订阅广播、连接注册表、心跳、
+  慢消费者背压、重连 E2E 和生产 Redis / 多实例验证。
 
 ### P1-GO-007：实现 Transactional Outbox Worker 与幂等消费者
 

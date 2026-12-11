@@ -330,13 +330,13 @@ func (h *Handler) clearSessionCookie(w http.ResponseWriter) {
 	})
 }
 
+func SessionFromContext(ctx context.Context) (AuthenticatedSession, bool) {
+	return sessionFromContext(ctx)
+}
+
 func sessionFromContext(ctx context.Context) (AuthenticatedSession, bool) {
 	session, ok := ctx.Value(sessionContextKey).(AuthenticatedSession)
 	return session, ok
-}
-
-func SessionFromContext(ctx context.Context) (AuthenticatedSession, bool) {
-	return sessionFromContext(ctx)
 }
 
 // WithSessionForContext returns a context carrying an authenticated session.

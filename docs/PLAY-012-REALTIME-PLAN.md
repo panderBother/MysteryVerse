@@ -1,7 +1,8 @@
 # PLAY-012 计划：双人独立搜证闭环与实时能力路线
 
 > 日期：2026-12-09
-> 状态：R1 DONE；R2 Contracts FROZEN；R3 Go Adapter DONE；R3b Go Runtime Outbox Fanout DONE；WS/R4 NOT STARTED
+> 状态：R1 DONE；R2 Contracts FROZEN；R3 Go Adapter DONE；R3b Go Runtime Outbox
+> Fanout DONE；R4A Ticket + `mvws.v1` Game Snapshot DONE；R4B / R4 Web / R5 NOT STARTED
 > 边界：ADR-002/004/005/006 已按 Realtime R1 接受；R2 仅冻结契约，不实现
 > WebSocket。Memory、运营后台、PlayerContext 等仍 Proposed，不得冻结。
 
@@ -40,8 +41,12 @@
 
 - 状态同步已经由 REST Projection 和前端轮询验证。
 - ADR-002/004/005/006 已于 Realtime R1 接受，相关契约已于 Realtime R2 冻结。
-- 当前业务仍使用 REST Projection / 轮询；Go adapter 可用但尚未接入业务事务后发布。
-- 当前不实现第二套实时状态管理，也不宣称 Exactly-once。
+- 业务仍使用 REST Projection / 轮询；Go Runtime commit 后 outbox fanout 已接入。
+- R4A 已提供 30 秒一次性 ticket、`mvws.v1` 握手授权和
+  `game.subscribe -> game.snapshot` 的服务端能力。
+- 浏览器尚未切到 WebSocket；连接注册表、心跳、持续推送、慢消费者背压和
+  房间/聊天流未实现。
+- 不实现第二套实时状态管理，也不宣称 Exactly-once。
 
 ### 3.2 解阻顺序
 
@@ -51,7 +56,9 @@
 | R2 | 在 `packages/contracts` 冻结 WS Envelope、`stream`、`stream_id`、`event_seq`、快照和增量语义 | DONE：Contracts check、fixture、生成类型通过；148 definitions |
 | R3 | Go Runtime 增加 Redis Pub/Sub 或 Stream 发布适配和授权 Viewer 快照重建 | DONE：Go adapter + miniredis tests |
 | R3b | Game Runtime commit 后授权 Viewer fanout + MySQL outbox 补偿 | DONE：Go integration + miniredis viewer fanout |
-| R4 | Web 用“先快照、后增量”替换轮询，并保留 REST fallback | Web Vitest / Playwright 重连测试 |
+| R4A | Ticket / `mvws.v1` 握手授权 / `game.subscribe -> game.snapshot` | DONE：Go ticket + WebSocket tests；GATE-WS 不通过 |
+| R4B | 房间与聊天流、连接注册表、心跳、持续推送和背压 | NOT STARTED |
+| R4 | Web 用“先快照、后增量”替换轮询，并保留 REST fallback | NOT STARTED：Web Vitest / Playwright 重连测试 |
 | R5 | E2E 覆盖断线重连、乱序去重、状态落后补偿和权限投影 | 双 Browser Context + 真实 MySQL |
 | R6 | 等待房聊天单独按 ADR-006 接入，不与游戏事件流混用 | 独立 contract 和测试 |
 
@@ -78,6 +85,12 @@
   后按 active viewer 重新调用 Runtime `Events` 投影，并发布到
   `mv:realtime:v1:game:<game_id>:viewer:<viewer_user_id>`。Redis 不可用或发布
   失败时业务不回滚，pending outbox 由 worker 补偿；payload 失效最多 5 次后
-  标记 failed。WS server、ticket/auth 和 Web reducer 仍未实现。
-- 下一步：R4 Web 先快照、后增量替换轮询，并保留 REST fallback；订阅鉴权与
-  WS server 是 R4/R5 前置，不得让浏览器直接信任 Redis 频道名。
+  标记 failed。R3b 未实现 WS server。
+- R4A：Go `realtime` 新增 R11 ticket service、CSRF/session HTTP ticket 端点、
+  Redis hash-key + `GETDEL` 单次 ticket、`mvws.v1` Origin/子协议握手、
+  `server.ready`、`game.subscribe` 授权和 `game.snapshot` 重建。实现覆盖
+  ticket 绑定、限流、越权、malformed message、重用和 close code；真实
+  Redis / 多实例部署仍 `NOT VERIFIED`。
+- 下一步：R4B 补齐房间/聊天流、连接注册表、心跳、持续推送和背压；随后
+  R4 Web 先快照、后增量替换轮询，并保留 REST fallback。不得让浏览器直接
+  信任 Redis 频道名。
