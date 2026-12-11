@@ -1738,14 +1738,16 @@ R4B-2 当前服务端边界：
   room_chat 按 claims.room_id 匹配，game 额外按 `viewer_user_id` 匹配。服务
   端重新校验 envelope 后转发；慢消费者关闭。该通道是 at-least-once，
   客户端必须以 `event_id` 去重并用快照 / REST 补偿。
-- Room Runtime 尚未向 Redis 发布 room / room_chat 事件；等待房持续推送仍
-  依赖 REST 轮询。Game Runtime 的 viewer-directed outbox fanout 是当前
-  game 持续推送来源。
+- Room Runtime 已在事务提交后向共享 room / room_chat 频道 best-effort 发布
+  已授权 room 事件与等待房聊天（R4B-3）；发布失败不回滚业务，REST 事件与
+  快照仍为补偿来源。StartCoordinator 在 Game Runtime 事务内直接写入的 room
+  事件暂不经该 publisher 发布。Game Runtime 的 viewer-directed outbox fanout
+  仍是 game 持续推送来源。
 - 尚未实现 `resync.request` / `heartbeat.ping` 控制消息、Session 撤销广播
   和浏览器 reducer。
 - WebSocket 快照必须由权威 Runtime 重建；Redis 不是快照或权威状态源。客户端
   仍需以 MySQL/REST 投影为补偿依据。
-- 本节实现边界不改变已冻结契约；GATE-WS 不因 R4B-2 通过。
+- 本节实现边界不改变已冻结契约；GATE-WS 不因 R4B-2 / R4B-3 通过。
 
 ### 8.2 统一消息信封
 

@@ -266,10 +266,12 @@ func (s *Service) appendEvent(
 	eventType string,
 	actorUserID string,
 	payload map[string]any,
-) error {
+) (RoomEventView, error) {
+	eventID := s.ids.New()
 	raw, _ := json.Marshal(payload)
+	occurredAt := s.now().UTC()
 	if err := repo.CreateRoomEvent(ctx, sqlc.CreateRoomEventParams{
-		ID:              s.ids.New(),
+		ID:              eventID,
 		RoomID:          roomID,
 		Seq:             seq,
 		EventType:       eventType,
@@ -278,11 +280,11 @@ func (s *Service) appendEvent(
 		VisibilityScope: "room",
 		PayloadJson:     raw,
 		PayloadHash:     hashBytes(raw),
-		OccurredAt:      s.now().UTC(),
+		OccurredAt:      occurredAt,
 	}); err != nil {
-		return mapRoomStorageError(err)
+		return RoomEventView{}, mapRoomStorageError(err)
 	}
-	return nil
+	return roomEventView(roomID, eventID, eventType, seq, actorUserID, occurredAt, raw), nil
 }
 
 func (s *Service) expireLockedRoom(
@@ -291,10 +293,11 @@ func (s *Service) expireLockedRoom(
 	roomRecord sqlc.GameRoom,
 ) error {
 	seq := roomRecord.CurrentEventSeq + 1
-	if err := s.appendEvent(ctx, repo, roomRecord.ID, seq, "room.closed", "", map[string]any{
+	event, err := s.appendEvent(ctx, repo, roomRecord.ID, seq, "room.closed", "", map[string]any{
 		"schema_version": "1.0.0",
 		"reason":         "waiting_room_expired",
-	}); err != nil {
+	})
+	if err != nil {
 		return err
 	}
 	if err := repo.UpdateGameRoomMutation(ctx, sqlc.UpdateGameRoomMutationParams{
@@ -306,6 +309,9 @@ func (s *Service) expireLockedRoom(
 	}); err != nil {
 		return mapRoomStorageError(err)
 	}
+	// Committed expiry event. Best-effort fanout; REST events remain the
+	// authoritative compensation path.
+	s.publishRoomEvents(ctx, event)
 	return nil
 }
 

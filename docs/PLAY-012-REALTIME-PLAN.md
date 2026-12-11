@@ -4,7 +4,7 @@
 > 状态：R1 DONE；R2 Contracts FROZEN；R3 Go Adapter DONE；R3b Go Runtime Outbox
 > Fanout DONE；R4A Ticket + `mvws.v1` Game Snapshot DONE；R4B-1 房间/聊天订阅快照 +
 > 心跳/背压 DONE；R4B-2 连接注册表 + Redis 订阅推送桥接 DONE；R4B-3 room / room_chat
-> publisher、R4 Web / R5 NOT STARTED
+> publisher DONE；R4 Web / R5 NOT STARTED
 > 边界：ADR-002/004/005/006 已按 Realtime R1 接受；R2 仅冻结契约，不实现
 > WebSocket。Memory、运营后台、PlayerContext 等仍 Proposed，不得冻结。
 
@@ -62,7 +62,7 @@
 | R3 | Go Runtime 增加 Redis Pub/Sub 或 Stream 发布适配和授权 Viewer 快照重建 | DONE：Go adapter + miniredis tests |
 | R3b | Game Runtime commit 后授权 Viewer fanout + MySQL outbox 补偿 | DONE：Go integration + miniredis viewer fanout |
 | R4A | Ticket / `mvws.v1` 握手授权 / `game.subscribe -> game.snapshot` | DONE：Go ticket + WebSocket tests；GATE-WS 不通过 |
-| R4B | 房间与聊天流、连接注册表、心跳、持续推送和背压 | PARTIAL：R4B-1 快照/心跳/背压 DONE；R4B-2 registry + Redis push bridge DONE；Room Runtime room/room_chat publisher 仍为 R4B-3 |
+| R4B | 房间与聊天流、连接注册表、心跳、持续推送和背压 | PARTIAL：R4B-1 快照/心跳/背压 DONE；R4B-2 registry + Redis push bridge DONE；R4B-3 room/room_chat 提交后 fanout DONE；StartCoordinator direct events 与 Web reducer 仍待 R4 Web |
 | R4 | Web 用“先快照、后增量”替换轮询，并保留 REST fallback | NOT STARTED：Web Vitest / Playwright 重连测试 |
 | R5 | E2E 覆盖断线重连、乱序去重、状态落后补偿和权限投影 | 双 Browser Context + 真实 MySQL |
 | R6 | 等待房聊天单独按 ADR-006 接入，不与游戏事件流混用 | 独立 contract 和测试 |
@@ -111,6 +111,11 @@
   claims 同时匹配才投递。`PushBridge` 引用计数订阅授权频道，重新校验
   envelope 后转发；慢消费者关闭。miniredis E2E 覆盖 room push、viewer game
   push、未授权 viewer 不投递和共享频道引用计数。
-- 下一步：R4B-3 给 Room Runtime 增加事务提交后 best-effort room /
-  room_chat fanout publisher；随后 R4 Web 先快照、后增量替换轮询，并保留
-  REST fallback。不得让浏览器直接信任 Redis 频道名。
+- R4B-3：Room Runtime 新增 `FanoutPublisher` 窄接口；create / join / leave /
+  ready / host action / expire 在事务成功后 best-effort 发布 `RoomEventView`，
+  `SendMessage` 发布 `room.message_received`（replay 不重复发布）。
+  `RoomFanoutAdapter` 将其映射为 frozen envelope 并发布到共享
+  `mv:realtime:v1` 频道；发布失败不回滚业务，REST 事件仍为补偿来源。
+  StartCoordinator 在 Game Runtime 事务内直接写入的 room 事件暂不覆盖。
+- 下一步：R4 Web 用“先快照、后增量”替换轮询，保留 REST fallback，并补充
+  Web Vitest / Playwright 重连测试；不得让浏览器直接信任 Redis 频道名。

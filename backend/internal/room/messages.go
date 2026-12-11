@@ -193,6 +193,11 @@ func (s *Service) SendMessage(
 	if err != nil {
 		return SendMessageResult{}, err
 	}
+	// Only newly committed messages are pushed. Replayed idempotent sends
+	// were already published with their original event_id/chat_seq.
+	if !result.Replay {
+		s.publishRoomChat(ctx, roomID, result.Message)
+	}
 	return result, nil
 }
 

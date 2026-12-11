@@ -1822,3 +1822,36 @@ Room Runtime 仍不向 Redis 发布 room / room_chat 事件，因此等待房持
 | GATE-GAMESTATE | 不通过：未改变权威状态语义 |
 | Exactly-once | 不宣称；Redis push 是 at-least-once，客户端以 `event_id` 去重并用快照补偿 |
 | 生产 Realtime | NOT VERIFIED：本机无 Docker；真实 Redis / MySQL / 多实例 WS 部署未验证 |
+
+
+## 25. Realtime R4B-3 实现边界审查
+
+### 25.1 实现结论
+
+R4B-3 补齐 Room Runtime 事务提交后的 best-effort 发布：
+
+- Room Runtime 定义 `FanoutPublisher` 窄接口，room 不反向依赖 realtime。
+- create / join / leave / ready / host action / expire 的 room 事件在事务
+  提交后统一发布；`SendMessage` 发布 `room.message_received`，幂等 replay
+  不重复发布。
+- `RoomFanoutAdapter` 将已提交投影映射为 frozen envelope 并发布到共享
+  room / room_chat 频道；发布失败不回滚业务，REST 事件与快照保持补偿来源。
+- room 使用 `room_events.seq`，room_chat 使用 `chat_seq`，客户端仍需按
+  `event_id` 去重。
+
+### 25.2 明确边界
+
+StartCoordinator 在 Game Runtime 事务内直接写入的 `room.started` 等事件本轮
+未接入 publisher，需在后续任务中评估是否经同一接口补齐。Web reducer、
+`resync.request` / `heartbeat.ping`、Session 撤销广播和重连 E2E 仍缺失。
+
+### 25.3 门禁与风险
+
+| 项目 | 结论 |
+| --- | --- |
+| ADR-002 / 004 / 005 / 006 | 保持 Accepted，本轮未修改语义 |
+| DQ / Proposed ADR | 保持不变 |
+| GATE-WS | 不通过：缺少 StartCoordinator direct event fanout、控制消息、Web reducer、重连 / 多实例 E2E |
+| GATE-GAMESTATE | 不通过：未改变权威状态语义 |
+| Exactly-once | 不宣称；发布失败不回滚业务，客户端以 `event_id` 去重并用快照补偿 |
+| 生产 Realtime | NOT VERIFIED：本机无 Docker；真实 Redis / MySQL / 多实例 WS 部署未验证 |

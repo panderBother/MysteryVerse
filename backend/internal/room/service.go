@@ -25,6 +25,7 @@ type Service struct {
 	cfg       config.AuthConfig
 	now       func() time.Time
 	hmacKey   []byte
+	fanout    FanoutPublisher
 }
 
 func NewService(
@@ -90,6 +91,7 @@ func (s *Service) create(
 
 	requestHash := hashJSON(normalized)
 	actorScope := "user:" + actorUserID
+	var events []RoomEventView
 	var result CreateResult
 
 	err = s.repo.WithTransaction(ctx, func(ctx context.Context, tx storage.Repository) error {
@@ -169,13 +171,15 @@ func (s *Service) create(
 		}
 
 		seq := uint64(1)
-		if err := s.appendEvent(ctx, tx, roomID, seq, "room.created", actorUserID, map[string]any{
+		event, appendErr := s.appendEvent(ctx, tx, roomID, seq, "room.created", actorUserID, map[string]any{
 			"schema_version": "1.0.0",
 			"host_user_id":   actorUserID,
 			"member_id":      memberID,
-		}); err != nil {
-			return err
+		})
+		if appendErr != nil {
+			return appendErr
 		}
+		events = append(events, event)
 		if err := tx.UpdateGameRoomMutation(ctx, sqlc.UpdateGameRoomMutationParams{
 			Status:          "waiting",
 			CurrentEventSeq: seq,
@@ -228,6 +232,7 @@ func (s *Service) create(
 	if err != nil {
 		return CreateResult{}, err
 	}
+	s.publishRoomEvents(ctx, events...)
 	if result.Member.Nickname == "" {
 		user, err := s.repo.GetUser(ctx, result.Member.UserID)
 		if err != nil {
@@ -256,6 +261,7 @@ func (s *Service) Join(
 		return JoinResult{}, roomNotFoundError()
 	}
 
+	var events []RoomEventView
 	var result JoinResult
 	err := s.repo.WithTransaction(ctx, func(ctx context.Context, tx storage.Repository) error {
 		roomRecord, err := tx.GetGameRoomForUpdate(ctx, roomID)
@@ -369,13 +375,15 @@ func (s *Service) Join(
 		}
 
 		seq := roomRecord.CurrentEventSeq + 1
-		if err := s.appendEvent(ctx, tx, roomID, seq, "room.member_joined", actorUserID, map[string]any{
+		event, appendErr := s.appendEvent(ctx, tx, roomID, seq, "room.member_joined", actorUserID, map[string]any{
 			"schema_version": "1.0.0",
 			"member_id":      memberID,
 			"seat_no":        seat,
-		}); err != nil {
-			return err
+		})
+		if appendErr != nil {
+			return appendErr
 		}
+		events = append(events, event)
 		if err := tx.UpdateGameRoomMutation(ctx, sqlc.UpdateGameRoomMutationParams{
 			Status:          roomRecord.Status,
 			CurrentEventSeq: seq,
@@ -413,6 +421,7 @@ func (s *Service) Join(
 	if err != nil {
 		return JoinResult{}, err
 	}
+	s.publishRoomEvents(ctx, events...)
 	return result, nil
 }
 
@@ -451,6 +460,7 @@ func (s *Service) Leave(
 		return LeaveResult{}, validationError("Idempotency-Key is required")
 	}
 
+	var events []RoomEventView
 	var result LeaveResult
 	err := s.repo.WithTransaction(ctx, func(ctx context.Context, tx storage.Repository) error {
 		roomRecord, err := tx.GetGameRoomForUpdate(ctx, roomID)
@@ -504,13 +514,15 @@ func (s *Service) Leave(
 		}
 
 		seq := roomRecord.CurrentEventSeq + 1
-		if err := s.appendEvent(ctx, tx, roomID, seq, "room.member_left", actorUserID, map[string]any{
+		event, appendErr := s.appendEvent(ctx, tx, roomID, seq, "room.member_left", actorUserID, map[string]any{
 			"schema_version": "1.0.0",
 			"member_id":      member.ID,
 			"reason":         input.Reason,
-		}); err != nil {
-			return err
+		})
+		if appendErr != nil {
+			return appendErr
 		}
+		events = append(events, event)
 
 		roomStatus := roomRecord.Status
 		transferRequired := roomRecord.HostUserID == actorUserID
@@ -521,12 +533,14 @@ func (s *Service) Leave(
 			}
 			if len(members) == 0 {
 				seq++
-				if err := s.appendEvent(ctx, tx, roomID, seq, "room.closed", actorUserID, map[string]any{
+				event, appendErr := s.appendEvent(ctx, tx, roomID, seq, "room.closed", actorUserID, map[string]any{
 					"schema_version": "1.0.0",
 					"reason":         "host_left_no_members",
-				}); err != nil {
-					return err
+				})
+				if appendErr != nil {
+					return appendErr
 				}
+				events = append(events, event)
 				roomStatus = "cancelled"
 				if err := tx.UpdateGameRoomMutation(ctx, sqlc.UpdateGameRoomMutationParams{
 					Status:          roomStatus,
@@ -553,12 +567,14 @@ func (s *Service) Leave(
 					return mapRoomStorageError(err)
 				}
 				seq++
-				if err := s.appendEvent(ctx, tx, roomID, seq, "room.host_transferred", actorUserID, map[string]any{
+				event, appendErr := s.appendEvent(ctx, tx, roomID, seq, "room.host_transferred", actorUserID, map[string]any{
 					"schema_version":   "1.0.0",
 					"new_host_user_id": target.UserID.String,
-				}); err != nil {
-					return err
+				})
+				if appendErr != nil {
+					return appendErr
 				}
+				events = append(events, event)
 				if err := tx.UpdateGameRoomMutation(ctx, sqlc.UpdateGameRoomMutationParams{
 					Status:          roomStatus,
 					CurrentEventSeq: seq,
@@ -591,6 +607,7 @@ func (s *Service) Leave(
 	if err != nil {
 		return LeaveResult{}, err
 	}
+	s.publishRoomEvents(ctx, events...)
 	return result, nil
 }
 
@@ -605,6 +622,7 @@ func (s *Service) Ready(
 		return ReadyResult{}, validationError("Idempotency-Key is required")
 	}
 
+	var events []RoomEventView
 	var result ReadyResult
 	err := s.repo.WithTransaction(ctx, func(ctx context.Context, tx storage.Repository) error {
 		roomRecord, err := tx.GetGameRoomForUpdate(ctx, roomID)
@@ -653,12 +671,14 @@ func (s *Service) Ready(
 			if input.Ready {
 				eventType = "room.member_ready"
 			}
-			if err := s.appendEvent(ctx, tx, roomID, seq, eventType, actorUserID, map[string]any{
+			event, appendErr := s.appendEvent(ctx, tx, roomID, seq, eventType, actorUserID, map[string]any{
 				"schema_version": "1.0.0",
 				"member_id":      member.ID,
-			}); err != nil {
-				return err
+			})
+			if appendErr != nil {
+				return appendErr
 			}
+			events = append(events, event)
 			if err := tx.UpdateGameRoomMutation(ctx, sqlc.UpdateGameRoomMutationParams{
 				Status:          roomRecord.Status,
 				CurrentEventSeq: seq,
@@ -697,6 +717,7 @@ func (s *Service) Ready(
 	if err != nil {
 		return ReadyResult{}, err
 	}
+	s.publishRoomEvents(ctx, events...)
 	return result, nil
 }
 
@@ -715,6 +736,7 @@ func (s *Service) HostAction(
 		return HostActionResult{}, validationError("unsupported host action")
 	}
 
+	var events []RoomEventView
 	var result HostActionResult
 	err := s.repo.WithTransaction(ctx, func(ctx context.Context, tx storage.Repository) error {
 		roomRecord, err := tx.GetGameRoomForUpdate(ctx, roomID)
@@ -749,12 +771,14 @@ func (s *Service) HostAction(
 		case "close":
 			roomStatus = "cancelled"
 			closedAt = sql.NullTime{Time: now, Valid: true}
-			if err := s.appendEvent(ctx, tx, roomID, seq, "room.closed", actorUserID, map[string]any{
+			event, appendErr := s.appendEvent(ctx, tx, roomID, seq, "room.closed", actorUserID, map[string]any{
 				"schema_version": "1.0.0",
 				"reason":         input.Reason,
-			}); err != nil {
-				return err
+			})
+			if appendErr != nil {
+				return appendErr
 			}
+			events = append(events, event)
 		case "transfer_host":
 			target, err := tx.GetRoomMemberForUpdate(ctx, input.TargetMemberID)
 			if err != nil || target.RoomID != roomID || target.LeftAt.Valid {
@@ -789,12 +813,14 @@ func (s *Service) HostAction(
 			}); err != nil {
 				return mapRoomStorageError(err)
 			}
-			if err := s.appendEvent(ctx, tx, roomID, seq, "room.host_transferred", actorUserID, map[string]any{
+			event, appendErr := s.appendEvent(ctx, tx, roomID, seq, "room.host_transferred", actorUserID, map[string]any{
 				"schema_version":   "1.0.0",
 				"new_host_user_id": target.UserID.String,
-			}); err != nil {
-				return err
+			})
+			if appendErr != nil {
+				return appendErr
 			}
+			events = append(events, event)
 		case "kick":
 			target, err := tx.GetRoomMemberForUpdate(ctx, input.TargetMemberID)
 			if err != nil || target.RoomID != roomID || target.LeftAt.Valid {
@@ -809,13 +835,15 @@ func (s *Service) HostAction(
 			}); err != nil {
 				return mapRoomStorageError(err)
 			}
-			if err := s.appendEvent(ctx, tx, roomID, seq, "room.member_kicked", actorUserID, map[string]any{
+			event, appendErr := s.appendEvent(ctx, tx, roomID, seq, "room.member_kicked", actorUserID, map[string]any{
 				"schema_version": "1.0.0",
 				"member_id":      target.ID,
 				"reason":         input.Reason,
-			}); err != nil {
-				return err
+			})
+			if appendErr != nil {
+				return appendErr
 			}
+			events = append(events, event)
 		}
 
 		if err := tx.UpdateGameRoomMutation(ctx, sqlc.UpdateGameRoomMutationParams{
@@ -844,6 +872,7 @@ func (s *Service) HostAction(
 	if err != nil {
 		return HostActionResult{}, err
 	}
+	s.publishRoomEvents(ctx, events...)
 	return result, nil
 }
 

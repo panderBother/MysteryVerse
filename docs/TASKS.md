@@ -694,6 +694,38 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
   - **剩余风险**：room / room_chat publisher 缺失；无生产 Redis、多实例、
     重连 / 断线 / 背压 E2E；GATE-WS 不通过。
 
+- `REALTIME-R4B-3`：Room Runtime room / room_chat fanout publisher。
+  - **状态**：`DONE`；仅覆盖 Room Runtime 提交后 best-effort 发布范围，
+    不宣称 GATE-WS 通过，`P1-GO-006` 继续保持 `DOING`。
+  - **Decision**：MySQL / Room Runtime 继续唯一权威；Redis 只承担非权威
+    at-least-once 扇出；事务提交前不发布，发布失败不回滚业务；不修改
+    DQ / Proposed ADR，不宣称 exactly-once。
+  - **实际变更**：`backend/internal/room/fanout.go`、
+    `backend/internal/room/fanout_integration_test.go`、
+    `backend/internal/room/helpers.go`、`backend/internal/room/service.go`、
+    `backend/internal/room/messages.go`、
+    `backend/internal/realtime/room_fanout.go`、
+    `backend/internal/realtime/room_fanout_test.go`、
+    `backend/cmd/api/main.go`、`backend/cmd/worker/main.go`。
+  - **实现语义**：`appendEvent` 返回提交后的 `RoomEventView`；create / join /
+    leave / ready / host action 在事务成功后统一调用
+    `publishRoomEvents`，expire 与 worker `ExpireWaitingRooms` 的提交事件同样
+    发布。`SendMessage` 在事务成功后发布 `room.message_received`，幂等 replay
+    不重复发布。`realtime.RoomFanoutAdapter` 将 room / room_chat 投影映射为
+    frozen envelope 并发布到共享频道；room 事件使用 MySQL seq，聊天使用
+    `chat_seq`。`StartCoordinator` 在 Game Runtime 事务内直接写入的
+    `room.started` 等事件不在本轮 publisher 覆盖范围内。
+  - **明确未实现**：StartCoordinator direct room events fanout、
+    `resync.request` / `heartbeat.ping`、Session 撤销广播、Web reducer 和
+    重连 E2E 仍未实现；真实 Redis / MySQL 链路为 `NOT VERIFIED`。
+  - **测试命令**：`go build ./...`、`go vet ./...`、`go test ./... -count=1`；
+    room fanout 集成测试在本机 MySQL 凭据不可用时自动跳过。
+  - **测试结果**：Go build / vet / 全量 tests PASS；realtime 40 tests、
+    room 单测通过；fanout 集成测试 SKIP（无有效测试 DSN）。本轮未修改
+    SQL / Contracts，database 与 contracts check 不触发。
+  - **剩余风险**：真实 Redis / MySQL 集成、多实例部署、StartCoordinator
+    direct event fanout 与 Web reducer 缺失；GATE-WS 不通过。
+
 - `PLAY-008`：两浏览器完整 Playwright 闭环。
   - **状态**：`DONE`；真实 MySQL/API/浏览器闭环已验证，Docker/Compose 仍不在本轮范围。
   - **实际变更**：新增 `tests/e2e/game-lifecycle.e2e.spec.ts`；验证双独立

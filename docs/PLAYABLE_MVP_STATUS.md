@@ -6,8 +6,8 @@
 > 边界：DQ-22、DQ-20、ADR-001/007/008 与 AI DM 仍为 Proposed / 未批准门禁；
 > Realtime R1/R2/R3/R3b/R4A/R4B-1/R4B-2 已完成协议冻结、Go commit 后 outbox
 > fanout、ticket + `mvws.v1` 握手、game/room/room_chat 订阅快照、心跳/背压、
-> 授权连接注册表和 Redis push bridge；Room Runtime room/room_chat publisher
-> 与 Web reducer 仍待后续，GATE-WS 不通过。
+> 授权连接注册表、Redis push bridge 和 Room Runtime room/room_chat 提交后
+> fanout；Web reducer 与重连 E2E 仍待后续，GATE-WS 不通过。
 
 ## 1. 状态定义
 
@@ -42,14 +42,14 @@
 | C. 房间创建 | IMPLEMENTED | TESTED（Go HTTP/Service） | 已发布可玩剧本版本 | Demo Seed 的 MySQL/Docker 链路尚未验证 | 有剧本时可创建公开房间 | P1 | 执行 Seed + Room Smoke |
 | D. 房间加入 | IMPLEMENTED | TESTED（Go Unit/HTTP + Web 组件） | 邀请 token、房间状态、Session/CSRF | 短房间码、批量定向邀请通知和真实 MySQL/浏览器 E2E 未验证 | 房主可分享链接；玩家可匿名查看邀请、登录返回并加入 | P1 | 真实 DB/多浏览器 E2E；短房间码后续增强 |
 | E. 房间成员管理 | IMPLEMENTED | TESTED（Go + Web 交互） | 房间成员投影、房主权限 | 断线超时自动转移仍待后续 | 房主可踢人、转移房主和关闭房间 | P1 | 补充多实例/断线自动转移 |
-| F. 房间聊天 | PARTIAL | TESTED（REST）；WS 契约 FROZEN | 房间成员、限流 | WebSocket 广播未实现；前端 2 秒轮询 | 可以聊天，但实时性有限 | P2 | R3/R4 实现 room_chat 流 |
+| F. 房间聊天 | PARTIAL | TESTED（REST + Go fanout）；WS 契约 FROZEN | 房间成员、限流 | Web reducer 未接入；前端仍 2 秒轮询 | 服务端已可提交后发布 room.message_received | P2 | R4 Web 接入快照+增量 |
 | G. 玩家准备 | IMPLEMENTED | TESTED（Go + Web API） | 房间等待状态 | 无自动重连标记 | 玩家可以准备/取消准备 | P1 | 增加断线状态 |
 | H. 游戏开始 | IMPLEMENTED | TESTED（Go Service/HTTP integration） | 全员准备、角色数与玩家数一致 | Demo Seed 真实 DB 启动尚未验证 | 满足条件时房主可开局 | P2 | Docker Stack + Seed Integration |
 | I. 角色分配 | IMPLEMENTED | TESTED（Go） | 可编译剧本、席位快照 | Demo 使用公开角色档案；私密正文未绕过 AAD 门禁 | 玩家可查看自己的身份和公开目标 | P2 | Docker Stack + Seed Integration |
 | J. 游戏阶段管理 | PARTIAL | TESTED（Domain + Go integration）；控制契约 FROZEN | 阶段配置、StateVersion | pause/resume HTTP、Timer Worker 未完成 | 支持阅读完成、房主推进和 HTTP `advance-phase` | P2 | R3 实现 pause/resume 与 Timer |
 | K. 玩家行动 | PARTIAL | TESTED（Go + Web API） | 当前阶段、角色权限 | 质询/讨论等复杂行动未进入当前闭环 | 阅读完成、搜证、投票可操作 | P2 | 先完成当前最小案件闭环 |
 | L. 投票 | IMPLEMENTED | TESTED（Go + Web API） | 投票阶段、投票资格 | 平票重投和复杂组合规则未冻结 | 玩家可提交指控或弃权 | P2 | 保持候选规则，不擅自冻结 DSL |
-| M. 游戏状态同步 | PARTIAL | TESTED（REST）；WS 契约 FROZEN | Projection/Events | WebSocket server / snapshot / delta 未实现 | 前端 2.5 秒轮询，可恢复但非实时 | P2 | R3/R4 替换轮询并保留 REST fallback |
+| M. 游戏状态同步 | PARTIAL | TESTED（REST + Go fanout）；WS 契约 FROZEN | Projection/Events | Web snapshot/delta reducer 未实现 | 前端仍轮询；服务端 room/room_chat/game 均可发布 | P2 | R4 Web 替换轮询并保留 REST fallback |
 | N. 胜负判定 | IMPLEMENTED | TESTED（Go） | 投票完成或超时 | 复杂阵营/组合目标未冻结 | 当前支持唯一指认/平票规则 | P2 | 继续使用已实现候选规则 |
 | O. 结算 | IMPLEMENTED | TESTED（Go + Web API） | game_results | AI 点评仍 P1/Blocked | 可查看结果、胜方和揭示角色 | P2 | 端到端截图/回归 |
 | P. 退出与重开 | IMPLEMENTED | TESTED（Unit + Web）；DB Integration SKIPPED | Game Result、Script Version、Room Create | 真实 MySQL Rematch E2E 未验证 | 可创建同剧本版本的新 Room 并重新准备 | P0 | 真实 API/MySQL 验证 |
@@ -74,7 +74,7 @@
 | Restart / Rematch | IMPLEMENTED / TESTED（Unit + Web） | 新 Room、同 Script Version、原参与者候选；DB Integration NOT VERIFIED |
 | Game History | IMPLEMENTED / TESTED（Unit + HTTP + Web） | G13/G14 历史列表与详情；MySQL Integration NOT VERIFIED |
 | Replay | PARTIAL | Result/Events 可读；完整 Replay API 未实现 |
-| WebSocket | CONTRACT FROZEN / SERVER PARTIAL（R4A+R4B-1+R4B-2） | REALTIME-R2/R3/R3b/R4A/R4B-1/R4B-2；ticket、握手授权、三流快照、心跳背压、registry + Redis push bridge 已有 Go 测试，GATE-WS 未通过 |
+| WebSocket | CONTRACT FROZEN / SERVER PARTIAL（R4A+R4B-1+R4B-2+R4B-3） | REALTIME-R2/R3/R3b/R4A/R4B-1/R4B-2/R4B-3；ticket、握手授权、三流快照、心跳背压、registry + Redis push bridge、room/room_chat 提交后 fanout 已有 Go 测试，GATE-WS 未通过 |
 
 ### 3.2 Frontend Page Matrix
 
@@ -138,10 +138,11 @@
 1. 游戏历史基础查询与页面已实现；真实 MySQL/API/Browser E2E 尚未验证。
 2. Rematch 的真实 MySQL/API/Browser E2E 尚未验证。
 3. WebSocket Envelope、事件/状态版本、pause/resume 和 room_chat 契约已由 REALTIME-R2 冻结。
-4. R4A/R4B-1/R4B-2 已实现 game/room/room_chat 订阅快照的 WS server、心跳
-   背压、授权连接注册表和 Redis push bridge；
-   持续事件推送、连接注册表、HTTP 控制命令、Web snapshot/delta 和重连 E2E
-   尚未实现，GATE-WS 不通过。
+4. R4A/R4B-1/R4B-2/R4B-3 已实现 game/room/room_chat 订阅快照的 WS server、
+   心跳背压、授权连接注册表、Redis push bridge 和 Room Runtime 提交后
+   room/room_chat fanout；
+   StartCoordinator direct events fanout、HTTP 控制命令、Web snapshot/delta
+   和重连 E2E 尚未实现，GATE-WS 不通过。
 5. Docker Runtime/Compose 首次启动已按当前策略 DEFERRED，不作为 Feature Complete
    的前置；真实 MySQL Integration 仍 `NOT VERIFIED`。
 6. 本机 MySQL 开发凭据不可用，Go API 与 Seed 都只能验证到清晰的连接失败点。
@@ -153,7 +154,7 @@
 | 1. 启动链路 | Web/API/MySQL/Redis 可本地启动 | PARTIAL | Docker 一键启动、Migration、Health 全通过 |
 | 2. 用户与房间 | 注册到等待房完整可用 | PARTIAL | 两浏览器加入/聊天/准备/开局通过 |
 | 3. 核心游戏 | 角色、阶段、行动、投票、结算 | PARTIAL | 一局最小剧本全流程通过 |
-| 4. 实时交互 | WebSocket、重连、事件补偿 | OUTBOX FANOUT + R4A/R4B-1 SNAPSHOT/HEARTBEAT + R4B-2 REGISTRY/PUSH BRIDGE DONE；ROOM PUBLISHER / WEB REDUCER PENDING | R4B-3/R4/R5 实现与 GATE-WS 验收 |
+| 4. 实时交互 | WebSocket、重连、事件补偿 | OUTBOX FANOUT + R4A/R4B-1 SNAPSHOT/HEARTBEAT + R4B-2 REGISTRY/PUSH BRIDGE + R4B-3 ROOM/CHAT FANOUT DONE；WEB REDUCER PENDING | R4 Web / R5 实现与 GATE-WS 验收 |
 | 5. 前端体验 | 完整玩家界面 | PARTIAL | 登录到结算全部真实 API 驱动 |
 | 6. 预置流程 | 非 AI 可玩剧本 | IMPLEMENTED / UNIT-TESTED；DB NOT VERIFIED | 可重复 Seed 与游戏启动验证 |
 | 7. 集成测试 | 多玩家完整闭环 | DONE（PLAY-008） | Playwright 双上下文 + 真实 MySQL/API/Web |
@@ -230,7 +231,7 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 | Search 自动推进 | VERIFIED / TESTED | B 搜查后所有玩家配额耗尽，Go Runtime 自动进入 vote |
 | 非法行动保护 | VERIFIED / TESTED | Search 阶段非法 vote 被拒绝且 state_version 不变 |
 | 结算 / History / Rematch | VERIFIED / TESTED | 双浏览器完整 lifecycle E2E 继续通过 |
-| Realtime 协议 | CONTRACT FROZEN / GO COMMIT-OUTBOX + R4B-2 SNAPSHOT/PUSH IMPLEMENTED | ADR-002/004/005/006 Accepted；Redis adapter、snapshot primitive、viewer fanout、outbox 补偿、三流订阅快照、registry + Redis push bridge 已测试；room publisher / Web reducer 未实现 |
+| Realtime 协议 | CONTRACT FROZEN / GO COMMIT-OUTBOX + R4B-2 SNAPSHOT/PUSH + R4B-3 ROOM FANOUT IMPLEMENTED | ADR-002/004/005/006 Accepted；Redis adapter、snapshot primitive、viewer fanout、outbox 补偿、三流订阅快照、registry + Redis push bridge、room/room_chat 提交后 fanout 已测试；Web reducer 未实现 |
 
 ### 18.2 实现边界
 
@@ -238,9 +239,10 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
   seed 计数，避免覆盖已有数据。既有旧库需清理 Demo 行后重播 Seed。
 - Go Runtime 仍是唯一游戏状态权威来源；前端没有新增第二状态管理。
 - Search phase 自动推进仍由 `allSearchQuotasExhausted` 判断，不使用前端推进。
-- R4B-1/R4B-2 已实现 WS 三流订阅快照、授权 registry 和 Redis push bridge；
-  Room Runtime 尚未发布 room/room_chat 事件，前端状态同步仍使用
-  REST Projection 和轮询，未新增 SSE 或第二套状态管理。
+- R4B-1/R4B-2/R4B-3 已实现 WS 三流订阅快照、授权 registry、Redis push
+  bridge 和 Room Runtime 提交后 room/room_chat fanout；StartCoordinator
+  direct room events 暂不发布，前端状态同步仍使用 REST Projection 和轮询，
+  未新增 SSE 或第二套状态管理。
 - Docker/Compose 与生产环境继续 `NOT VERIFIED`。
 
 ---
