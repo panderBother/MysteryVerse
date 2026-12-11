@@ -1952,10 +1952,10 @@ GamePage 已接入“先快照、后增量、REST 权威补偿”：
 ### 28.2 明确边界
 
 本轮不新增第二套状态源，不改写 REST DTO 权威语义，不宣称 exactly-once。
-显式 `heartbeat.ping` 已由 GamePage 客户端与服务端打通；显式
-`resync.request`、Session 撤销广播、StartCoordinator direct room event
-fanout、多实例部署和完整权限补偿 E2E 仍缺失；seq gap 当前通过断开重连与
-新快照补偿。
+显式 `heartbeat.ping` 与 `resync.request` 已由客户端和服务端打通；服务端只
+响应 ticket claims 与 active 订阅匹配的授权快照。Session 撤销广播、
+StartCoordinator direct room event fanout、多实例部署和完整权限补偿 E2E
+仍缺失；真实浏览器 E2E 尚未人为制造 seq gap。
 
 ### 28.3 门禁与风险
 
@@ -1963,7 +1963,7 @@ fanout、多实例部署和完整权限补偿 E2E 仍缺失；seq gap 当前通�
 | --- | --- |
 | ADR-002 / 004 / 005 / 006 | 保持 Accepted，本轮未修改语义 |
 | DQ / Proposed ADR | 保持不变 |
-| GATE-WS | 不通过：缺控制消息、多实例验证、Session 撤销和完整 R5 E2E |
+| GATE-WS | 不通过：缺 Session 撤销、多实例验证、direct room fanout 和完整 R5 E2E |
 | GATE-GAMESTATE | 不通过：未改变权威状态语义 |
 | Exactly-once | 不宣称；客户端按 `event_id` 去重并用 REST / 快照补偿 |
 | 生产 Realtime | NOT VERIFIED：真实服务为本地手工集成，非生产部署或多实例 |

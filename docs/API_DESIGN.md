@@ -1871,6 +1871,8 @@ fallback。持续增量由授权 viewer-directed outbox fanout 提供。
 
 #### 8.3.4 `resync.request`
 
+R5 前置已实现最小流内补偿。请求 payload 只携带当前 active stream：
+
 ```json
 {
   "event_type": "resync.request",
@@ -1878,16 +1880,33 @@ fallback。持续增量由授权 viewer-directed outbox fanout 提供。
   "schema_version": 1,
   "payload": {
     "game_id": "01J9Z3K4M7Q2R8T5V6W1X10000",
-    "last_room_seq": 12,
-    "last_room_chat_seq": 18,
     "last_game_seq": 184,
     "last_state_version": 17,
-    "reason": "seq_gap"
+    "reason": "game_seq_gap"
   }
 }
 ```
 
-大快照优先通过 HTTP `GET /api/v1/games/{game_id}/projection` 或 `POST /reconnect` 获取，不通过单条 WebSocket 消息塞入。
+RoomPage 使用：
+
+```json
+{
+  "event_type": "resync.request",
+  "schema_version": 1,
+  "payload": {
+    "room_id": "01J9Z3K4M7Q2R8T5V6W1X20000",
+    "last_room_seq": 12,
+    "last_room_chat_seq": 18,
+    "reason": "room_seq_gap"
+  }
+}
+```
+
+服务端重新校验 ticket claims 与显式订阅，按需返回 `room.snapshot` /
+`room_chat.snapshot` / `game.snapshot`。客户端在收到快照前停止应用该流增量；
+收到快照后重置对应 cursor 并整体替换投影。大快照优先通过 HTTP
+`GET /api/v1/games/{game_id}/projection` 或 `POST /reconnect` 获取，不通过单条
+WebSocket 消息塞入。
 
 #### 8.3.5 `heartbeat.ping`
 
@@ -1904,8 +1923,8 @@ fallback。持续增量由授权 viewer-directed outbox fanout 提供。
 
 R5 前置已实现：GamePage 客户端在订阅成功后按 20 秒发送 `heartbeat.ping`；
 服务端返回 `heartbeat.pong`，包含 `server_time`，并在快照边界可跟踪时返回
-当前 `room_seq` / `game_seq`。seq 缺口仍以重连快照 / REST 补偿，不宣称
-exactly-once。`resync.request` 仍未实现。
+当前 `room_seq` / `game_seq`。seq 缺口通过显式 `resync.request` 和 REST
+补偿，不宣称 exactly-once。
 
 #### 8.3.6 `message.ack`
 

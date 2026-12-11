@@ -147,7 +147,7 @@ describe("RoomRealtimeSync", () => {
     expect(harness.statuses).toContain("open");
   });
 
-  it("accepts contiguous events, deduplicates, and reconnects on a gap", async () => {
+  it("accepts contiguous events, deduplicates, and requests a snapshot on a gap", async () => {
     const harness = createHarness();
     await openFirst(harness);
     const socket = harness.sockets[0] as FakeWebSocket;
@@ -158,18 +158,39 @@ describe("RoomRealtimeSync", () => {
 
     socket.emit(envelope("room", 4));
     expect(harness.resyncs).toHaveLength(1);
-    expect(socket.closed).toBe(true);
-    await vi.advanceTimersByTimeAsync(1_000);
+    expect(socket.closed).toBe(false);
+    expect(JSON.parse(socket.sent[2]!)).toEqual({
+      event_type: "resync.request",
+      schema_version: 1,
+      payload: {
+        room_id: "room-1",
+        last_room_seq: 0,
+        last_room_chat_seq: 0,
+        reason: "room_seq_gap",
+      },
+    });
 
-    expect(harness.issueTicket).toHaveBeenCalledTimes(2);
-    expect(harness.sockets).toHaveLength(2);
-    expect(harness.statuses).toContain("retrying");
-
-    const secondSocket = harness.sockets[1] as FakeWebSocket;
-    secondSocket.emitOpen();
-    secondSocket.emit(envelope("system", 1, "server.ready"));
-    secondSocket.emit(envelope("room", 1));
+    socket.emit({
+      ...envelope("room", 4, "room.snapshot"),
+      payload: {
+        projection: { room_event_seq: 4 },
+        events: [],
+        current_seq: 4,
+        has_more: false,
+      },
+    });
+    socket.emit({
+      ...envelope("room_chat", 0, "room_chat.snapshot"),
+      payload: {
+        messages: [],
+        current_chat_seq: 0,
+        has_more: false,
+      },
+    });
+    socket.emit(envelope("room", 5));
     expect(harness.roomEvents).toHaveLength(2);
+    expect(harness.issueTicket).toHaveBeenCalledTimes(1);
+    expect(harness.sockets).toHaveLength(1);
   });
 
   it("captures authoritative snapshots and detects chat gaps", async () => {

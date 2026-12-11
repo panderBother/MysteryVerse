@@ -146,7 +146,8 @@ wss://api.mysteryverse.example/ws/v1
 
 1. 同一 `event_id` 只应用一次。
 2. 同一 `stream + stream_id` 中 `seq <= lastSeq` 的消息忽略。
-3. 收到大于 `lastSeq + 1` 的序号时停止应用，发送 `resync.request`。
+3. 收到大于 `lastSeq + 1` 的序号时停止应用，发送 `resync.request`；当前
+   实现经同一连接请求授权快照，快照重置对应 cursor，发送失败才断线重连。
 4. `room`、`room_chat`、`game` 分别保存 cursor。
 5. 快照整体替换对应投影，不做双向合并。
 6. AI 流片段只展示，不作为权威事件；正式消息到达后替换临时文本。

@@ -238,7 +238,7 @@ describe("GameRealtimeSync", () => {
     expect(harness.resyncs).toHaveLength(0);
   });
 
-  it("reconnects with a fresh ticket after an event gap", async () => {
+  it("requests an authoritative snapshot after an event gap", async () => {
     const harness = createHarness();
     await openFirst(harness);
     const socket = harness.sockets[0]!;
@@ -246,12 +246,28 @@ describe("GameRealtimeSync", () => {
     socket.emit(envelope(1));
     socket.emit(envelope(4));
     expect(harness.resyncs).toHaveLength(1);
-    expect(socket.closed).toBe(true);
+    expect(socket.closed).toBe(false);
+    expect(JSON.parse(socket.sent[1]!)).toEqual({
+      event_type: "resync.request",
+      schema_version: 1,
+      payload: {
+        game_id: "game-1",
+        last_game_seq: 0,
+        last_state_version: 0,
+        reason: "game_seq_gap",
+      },
+    });
 
-    await vi.advanceTimersByTimeAsync(1_000);
-    expect(harness.issueTicket).toHaveBeenCalledTimes(2);
-    expect(harness.sockets).toHaveLength(2);
-    expect(harness.statuses).toContain("retrying");
+    socket.emit({
+      ...envelope(4),
+      event_type: "game.snapshot",
+      payload: snapshotPayload(4),
+    });
+    socket.emit(envelope(5));
+    expect(harness.snapshots).toHaveLength(1);
+    expect(harness.events).toHaveLength(2);
+    expect(harness.issueTicket).toHaveBeenCalledTimes(1);
+    expect(harness.sockets).toHaveLength(1);
   });
 
   it("stops ticket retry after dispose", async () => {

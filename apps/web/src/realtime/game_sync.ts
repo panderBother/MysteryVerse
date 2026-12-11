@@ -32,6 +32,7 @@ export class GameRealtimeSync {
   private nextRetryDelayMs: number;
   private disposed = false;
   private started = false;
+  private resyncPending = false;
 
   constructor(options: GameRealtimeSyncOptions) {
     if (options.gameID.length === 0 || options.roomID.length === 0) {
@@ -98,6 +99,7 @@ export class GameRealtimeSync {
         ...(this.socketFactory ? { socketFactory: this.socketFactory } : {}),
         callbacks: {
           onSnapshot: (payload) => {
+            this.resyncPending = false;
             this.sequencer.reset(payload.current_seq);
             this.callbacks.onSnapshot(payload);
           },
@@ -105,7 +107,20 @@ export class GameRealtimeSync {
             const result = this.sequencer.accept(envelope.seq, envelope.event_id);
             if (result === "gap") {
               this.callbacks.onResync(`Game event gap detected at ${envelope.seq}.`);
-              this.client?.close();
+              if (!this.resyncPending) {
+                this.resyncPending = true;
+                const sequence = this.getSequence();
+                if (
+                  !this.client?.requestResync({
+                    game_id: this.gameID,
+                    last_game_seq: sequence.seq,
+                    last_state_version: sequence.stateVersion,
+                    reason: "game_seq_gap",
+                  })
+                ) {
+                  this.client?.close();
+                }
+              }
               return;
             }
             if (result === "accepted") {
@@ -117,6 +132,9 @@ export class GameRealtimeSync {
           onStatus: (status) => {
             if (status === "open") {
               this.nextRetryDelayMs = this.initialRetryDelayMs;
+            }
+            if (status === "closed") {
+              this.resyncPending = false;
             }
             this.callbacks.onStatus(this.started ? status : "idle");
             if (status === "closed" && !this.disposed) {

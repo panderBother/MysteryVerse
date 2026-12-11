@@ -42,6 +42,8 @@ export class RoomRealtimeSync {
   private nextRetryDelayMs: number;
   private disposed = false;
   private started = false;
+  private roomResyncPending = false;
+  private chatResyncPending = false;
 
   constructor(options: RoomRealtimeSyncOptions) {
     if (options.roomID.length === 0) {
@@ -108,10 +110,12 @@ export class RoomRealtimeSync {
         ...(this.socketFactory ? { socketFactory: this.socketFactory } : {}),
         callbacks: {
           onRoomSnapshot: (payload) => {
+            this.roomResyncPending = false;
             this.roomSequencer.reset(payload.current_seq);
             this.callbacks.onRoomSnapshot(payload);
           },
           onChatSnapshot: (payload) => {
+            this.chatResyncPending = false;
             this.chatSequencer.reset(payload.current_chat_seq);
             this.callbacks.onChatSnapshot(payload);
           },
@@ -119,7 +123,20 @@ export class RoomRealtimeSync {
             const result = this.roomSequencer.accept(envelope.seq, envelope.event_id);
             if (result === "gap") {
               this.callbacks.onResync(`Room event gap detected at ${envelope.seq}.`);
-              this.client?.close();
+              if (!this.roomResyncPending) {
+                this.roomResyncPending = true;
+                const sequences = this.getSequences();
+                if (
+                  !this.client?.requestResync({
+                    room_id: this.roomID,
+                    last_room_seq: sequences.room,
+                    last_room_chat_seq: sequences.chat,
+                    reason: "room_seq_gap",
+                  })
+                ) {
+                  this.client?.close();
+                }
+              }
               return;
             }
             if (result === "accepted") {
@@ -130,7 +147,20 @@ export class RoomRealtimeSync {
             const result = this.chatSequencer.accept(envelope.seq, envelope.event_id);
             if (result === "gap") {
               this.callbacks.onResync(`Room chat gap detected at ${envelope.seq}.`);
-              this.client?.close();
+              if (!this.chatResyncPending) {
+                this.chatResyncPending = true;
+                const sequences = this.getSequences();
+                if (
+                  !this.client?.requestResync({
+                    room_id: this.roomID,
+                    last_room_seq: sequences.room,
+                    last_room_chat_seq: sequences.chat,
+                    reason: "room_chat_seq_gap",
+                  })
+                ) {
+                  this.client?.close();
+                }
+              }
               return;
             }
             if (result === "accepted") {
@@ -146,6 +176,10 @@ export class RoomRealtimeSync {
           onStatus: (status) => {
             if (status === "open") {
               this.nextRetryDelayMs = this.initialRetryDelayMs;
+            }
+            if (status === "closed") {
+              this.roomResyncPending = false;
+              this.chatResyncPending = false;
             }
             this.callbacks.onStatus(
               status === "connecting" && this.started ? "connecting" : status,

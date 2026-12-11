@@ -123,6 +123,16 @@ type heartbeatPingPayload struct {
 	ClientTime string `json:"client_time,omitempty"`
 }
 
+type resyncRequestPayload struct {
+	RoomID           string `json:"room_id,omitempty"`
+	GameID           string `json:"game_id,omitempty"`
+	LastRoomSeq      uint64 `json:"last_room_seq,omitempty"`
+	LastRoomChatSeq  uint64 `json:"last_room_chat_seq,omitempty"`
+	LastGameSeq      uint64 `json:"last_game_seq,omitempty"`
+	LastStateVersion uint64 `json:"last_state_version,omitempty"`
+	Reason           string `json:"reason,omitempty"`
+}
+
 func (s *WebSocketServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/ws/v1" {
 		http.NotFound(w, r)
@@ -328,14 +338,81 @@ func (s *WebSocketServer) handleSubscribe(
 			return false, err
 		}
 		return false, writer.WriteJSON(envelope)
+	case "resync.request":
+		var payload resyncRequestPayload
+		if err := decodeSubscribePayload(input, &payload); err != nil {
+			return false, err
+		}
+		if err := s.handleResyncRequest(ctx, writer, claims, state, payload); err != nil {
+			return false, err
+		}
+		return false, nil
 	default:
 		return true, apperror.New(
 			"PROTOCOL_UNSUPPORTED",
-			"Only room.subscribe, room_chat.subscribe, game.subscribe and heartbeat.ping are supported in R4B.",
+			"Only room.subscribe, room_chat.subscribe, game.subscribe, resync.request and heartbeat.ping are supported in R4B.",
 			false,
 			nil,
 		)
 	}
+}
+
+func (s *WebSocketServer) handleResyncRequest(
+	ctx context.Context,
+	writer *connWriter,
+	claims TicketClaims,
+	state *connectionState,
+	payload resyncRequestPayload,
+) error {
+	if payload.RoomID == "" && payload.GameID == "" {
+		return apperror.New("VALIDATION_ERROR", "The resync request must identify a stream.", false, nil)
+	}
+	if payload.RoomID != "" && (id.Validate(payload.RoomID) != nil || claims.RoomID != payload.RoomID) {
+		return apperror.New("FORBIDDEN_VIEW", "The room is not authorized for this ticket.", false, nil)
+	}
+	if payload.GameID != "" && (id.Validate(payload.GameID) != nil || claims.GameID != payload.GameID) {
+		return apperror.New("FORBIDDEN_VIEW", "The game is not authorized for this ticket.", false, nil)
+	}
+
+	sent := false
+	if payload.RoomID != "" {
+		if state.subscribedStream(contracts.WebSocketStreamRoom) == payload.RoomID {
+			snapshot, err := s.rooms.Snapshot(ctx, claims.UserID, payload.RoomID, payload.LastRoomSeq, 200)
+			if err != nil {
+				return err
+			}
+			if err := s.writeRoomSnapshot(writer, state.id, payload.RoomID, snapshot); err != nil {
+				return err
+			}
+			state.TrackRoomSeq(snapshot.CurrentSeq)
+			sent = true
+		}
+		if state.subscribedStream(contracts.WebSocketStreamRoomChat) == payload.RoomID {
+			snapshot, err := s.rooms.ChatSnapshot(ctx, claims.UserID, payload.RoomID, payload.LastRoomChatSeq)
+			if err != nil {
+				return err
+			}
+			if err := s.writeRoomChatSnapshot(writer, state.id, payload.RoomID, snapshot); err != nil {
+				return err
+			}
+			sent = true
+		}
+	}
+	if payload.GameID != "" && state.subscribedStream(contracts.WebSocketStreamGame) == payload.GameID {
+		snapshot, err := s.snapshots.Snapshot(ctx, claims.UserID, payload.GameID, payload.LastGameSeq, 200)
+		if err != nil {
+			return err
+		}
+		if err := s.writeGameSnapshot(writer, state.id, payload.GameID, snapshot); err != nil {
+			return err
+		}
+		state.TrackGameSeq(snapshot.CurrentSeq)
+		sent = true
+	}
+	if !sent {
+		return apperror.New("VALIDATION_ERROR", "The resync request does not match an active stream.", false, nil)
+	}
+	return nil
 }
 
 func (s *WebSocketServer) runHeartbeat(writer *connWriter, stop <-chan struct{}) {

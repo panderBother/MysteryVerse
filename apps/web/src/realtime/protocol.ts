@@ -106,6 +106,28 @@ export interface GameSubscriptionRequest {
   };
 }
 
+export interface RoomResyncRequestPayload {
+  room_id: string;
+  last_room_seq: number;
+  last_room_chat_seq: number;
+  reason: string;
+}
+
+export interface GameResyncRequestPayload {
+  game_id: string;
+  last_game_seq: number;
+  last_state_version: number;
+  reason: string;
+}
+
+export type ResyncRequestPayload = RoomResyncRequestPayload | GameResyncRequestPayload;
+
+export interface ResyncRequest {
+  event_type: "resync.request";
+  schema_version: 1;
+  payload: ResyncRequestPayload;
+}
+
 export interface HeartbeatRequest {
   event_type: "heartbeat.ping";
   schema_version: 1;

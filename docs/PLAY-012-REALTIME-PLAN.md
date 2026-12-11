@@ -141,5 +141,8 @@
 - R5 前置：`heartbeat.ping` 已由服务端支持并由 GamePage 客户端每 20 秒发送；
   服务端返回 `heartbeat.pong` 和可跟踪的 room/game seq。Vitest 与 Go 单测
   已覆盖；真实浏览器 E2E 仍待补。
-- 下一步：进入 R5，补多实例、显式 `resync.request`、
-  StartCoordinator direct room event fanout、Session 撤销和完整权限补偿 E2E；
+- R5 前置：显式 `resync.request` 已接入 Room/Game 同步。服务端校验 claims 与
+  active 订阅后返回授权快照；客户端重置 cursor 后整体替换投影。Go 单测与
+  Web Vitest 覆盖，真实浏览器 E2E 只做回归，不覆盖人为 seq gap。
+- 下一步：进入 R5，补多实例、StartCoordinator direct room event fanout、
+  Session 撤销和完整权限补偿 E2E；

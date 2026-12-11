@@ -8,7 +8,9 @@ import {
   type RealtimeSubscriptionRequest,
   type RealtimeTicket,
   type RealtimeTicketRequest,
+  type ResyncRequest,
   type RoomChatSnapshotPayload,
+  type RoomResyncRequestPayload,
   type RoomSnapshotPayload,
 } from "./protocol";
 
@@ -139,6 +141,23 @@ export class RealtimeSocket {
     this.closed = true;
     this.callbacks.onStatus("closed");
     this.socket.close(1000, "client_disposed");
+  }
+
+  requestResync(payload: RoomResyncRequestPayload): boolean {
+    if (this.closed || !this.subscribed) {
+      return false;
+    }
+    const request: ResyncRequest = {
+      event_type: "resync.request",
+      schema_version: 1,
+      payload,
+    };
+    try {
+      this.socket.send(JSON.stringify(request));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private handleMessage(data: unknown): void {

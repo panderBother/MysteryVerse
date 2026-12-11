@@ -114,6 +114,23 @@ func TestPushBridgeDeliversAuthorizedSubscriptions(t *testing.T) {
 		t.Fatalf("heartbeat sequences = %#v", payload)
 	}
 
+	resync := subscribeAndWait(t, conn, "resync.request", map[string]any{
+		"game_id":            ticketGameID,
+		"last_game_seq":      3,
+		"last_state_version": 1,
+		"reason":             "game_seq_gap",
+	})
+	if resync.EventType != "game.snapshot" || string(resync.StreamID) != ticketGameID {
+		t.Fatalf("resync snapshot = %#v", resync)
+	}
+	resyncPayload, ok := resync.Payload.(map[string]any)
+	if !ok {
+		t.Fatalf("resync payload = %#v", resync.Payload)
+	}
+	if resyncPayload["current_seq"] != float64(7) || resyncPayload["state_version"] != float64(2) {
+		t.Fatalf("resync snapshot cursor = %#v", resyncPayload)
+	}
+
 	// Wait for the Redis subscription to become effective before publishing.
 	time.Sleep(100 * time.Millisecond)
 	fanout := NewRedisFanout(client)

@@ -4,8 +4,10 @@ import {
   type GameEventView,
   type GameSnapshotPayload,
   type GameSubscriptionRequest,
+  type GameResyncRequestPayload,
   type HeartbeatRequest,
   type RealtimeEnvelope,
+  type ResyncRequest,
 } from "./protocol";
 import type { RealtimeSocketFactory, RealtimeSocketLike, RealtimeStatus } from "./client";
 
@@ -123,6 +125,23 @@ export class GameRealtimeSocket {
     this.clearHeartbeat();
     this.callbacks.onStatus("closed");
     this.socket.close(1000, "client_disposed");
+  }
+
+  requestResync(payload: GameResyncRequestPayload): boolean {
+    if (this.closed || !this.subscribed) {
+      return false;
+    }
+    const request: ResyncRequest = {
+      event_type: "resync.request",
+      schema_version: 1,
+      payload,
+    };
+    try {
+      this.socket.send(JSON.stringify(request));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   private handleMessage(data: unknown): void {
