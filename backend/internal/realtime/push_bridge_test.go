@@ -102,6 +102,18 @@ func TestPushBridgeDeliversAuthorizedSubscriptions(t *testing.T) {
 		t.Fatalf("game snapshot = %#v", gameSnapshot)
 	}
 
+	heartbeat := subscribeAndWait(t, conn, "heartbeat.ping", nil)
+	if heartbeat.EventType != "heartbeat.pong" || heartbeat.Stream != contracts.WebSocketStreamSystem {
+		t.Fatalf("heartbeat = %#v", heartbeat)
+	}
+	payload, ok := heartbeat.Payload.(map[string]any)
+	if !ok {
+		t.Fatalf("heartbeat payload = %#v", heartbeat.Payload)
+	}
+	if payload["room_seq"] != float64(0) || payload["game_seq"] != float64(7) {
+		t.Fatalf("heartbeat sequences = %#v", payload)
+	}
+
 	// Wait for the Redis subscription to become effective before publishing.
 	time.Sleep(100 * time.Millisecond)
 	fanout := NewRedisFanout(client)

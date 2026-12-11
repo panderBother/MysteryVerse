@@ -106,6 +106,14 @@ export interface GameSubscriptionRequest {
   };
 }
 
+export interface HeartbeatRequest {
+  event_type: "heartbeat.ping";
+  schema_version: 1;
+  payload: {
+    client_time?: string;
+  };
+}
+
 export function isRealtimeEnvelope(value: unknown): value is RealtimeEnvelope {
   if (typeof value !== "object" || value === null) {
     return false;

@@ -138,5 +138,8 @@
   私有事件只发给行动者；另一玩家通过 REST invalidation / refresh 补偿。
   Playwright 双浏览器覆盖 A/B 独立搜证、B 显式刷新后搜证、A 关闭 WS 重连和
   Search 自动推进。REST 与 Go Runtime 仍是权威状态源，不宣称 exactly-once。
-- 下一步：进入 R5，补多实例、`resync.request` / `heartbeat.ping`、
+- R5 前置：`heartbeat.ping` 已由服务端支持并由 GamePage 客户端每 20 秒发送；
+  服务端返回 `heartbeat.pong` 和可跟踪的 room/game seq。Vitest 与 Go 单测
+  已覆盖；真实浏览器 E2E 仍待补。
+- 下一步：进入 R5，补多实例、显式 `resync.request`、
   StartCoordinator direct room event fanout、Session 撤销和完整权限补偿 E2E；

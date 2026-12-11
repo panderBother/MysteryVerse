@@ -4,6 +4,7 @@ import {
   type GameEventView,
   type GameSnapshotPayload,
   type GameSubscriptionRequest,
+  type HeartbeatRequest,
   type RealtimeEnvelope,
 } from "./protocol";
 import type { RealtimeSocketFactory, RealtimeSocketLike, RealtimeStatus } from "./client";
@@ -26,6 +27,8 @@ export interface GameRealtimeSocketOptions {
   lastStateVersion: number;
   callbacks: GameRealtimeCallbacks;
   socketFactory?: RealtimeSocketFactory;
+  /** Optional override for deterministic tests. Defaults to 20 seconds. */
+  heartbeatIntervalMs?: number;
 }
 
 function isGameSnapshotPayload(value: unknown): value is GameSnapshotPayload {
@@ -72,17 +75,20 @@ export class GameRealtimeSocket {
   private readonly gameID: string;
   private readonly lastGameSeq: number;
   private readonly lastStateVersion: number;
+  private readonly heartbeatIntervalMs: number | undefined;
   private readonly ticket: string;
   private readonly wsURL: string;
   private readonly socket: RealtimeSocketLike;
   private subscribed = false;
   private closed = false;
+  private heartbeatTimer: number | undefined;
 
   constructor(options: GameRealtimeSocketOptions) {
     this.callbacks = options.callbacks;
     this.gameID = options.gameID;
     this.lastGameSeq = options.lastGameSeq;
     this.lastStateVersion = options.lastStateVersion;
+    this.heartbeatIntervalMs = options.heartbeatIntervalMs;
     this.ticket = options.ticket;
     this.wsURL = options.wsURL;
     this.callbacks.onStatus("connecting");
@@ -101,6 +107,7 @@ export class GameRealtimeSocket {
       }
     });
     this.socket.addEventListener("close", () => {
+      this.clearHeartbeat();
       if (!this.closed) {
         this.closed = true;
         this.callbacks.onStatus("closed");
@@ -113,6 +120,7 @@ export class GameRealtimeSocket {
       return;
     }
     this.closed = true;
+    this.clearHeartbeat();
     this.callbacks.onStatus("closed");
     this.socket.close(1000, "client_disposed");
   }
@@ -176,6 +184,10 @@ export class GameRealtimeSocket {
       return;
     }
 
+    if (parsed.stream === "system" && parsed.event_type === "heartbeat.pong") {
+      return;
+    }
+
     if (parsed.stream === "game" && isGameEvent(parsed)) {
       if (parsed.game_id !== this.gameID) {
         this.callbacks.onProtocolError("Game event identity does not match the ticket.");
@@ -200,5 +212,29 @@ export class GameRealtimeSocket {
       },
     };
     this.socket.send(JSON.stringify(request));
+    this.scheduleHeartbeat();
+  }
+
+  private scheduleHeartbeat(): void {
+    this.clearHeartbeat();
+    const intervalMs = this.heartbeatIntervalMs ?? 20_000;
+    this.heartbeatTimer = window.setInterval(() => {
+      if (this.closed || !this.subscribed) {
+        return;
+      }
+      const request: HeartbeatRequest = {
+        event_type: "heartbeat.ping",
+        schema_version: 1,
+        payload: {},
+      };
+      this.socket.send(JSON.stringify(request));
+    }, intervalMs);
+  }
+
+  private clearHeartbeat(): void {
+    if (this.heartbeatTimer !== undefined) {
+      window.clearInterval(this.heartbeatTimer);
+      this.heartbeatTimer = undefined;
+    }
   }
 }

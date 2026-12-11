@@ -1952,9 +1952,10 @@ GamePage 已接入“先快照、后增量、REST 权威补偿”：
 ### 28.2 明确边界
 
 本轮不新增第二套状态源，不改写 REST DTO 权威语义，不宣称 exactly-once。
-显式 `resync.request` / `heartbeat.ping`、Session 撤销广播、StartCoordinator
-direct room event fanout、多实例部署和完整权限补偿 E2E 仍缺失；seq gap 当前
-通过断开重连与新快照补偿。
+显式 `heartbeat.ping` 已由 GamePage 客户端与服务端打通；显式
+`resync.request`、Session 撤销广播、StartCoordinator direct room event
+fanout、多实例部署和完整权限补偿 E2E 仍缺失；seq gap 当前通过断开重连与
+新快照补偿。
 
 ### 28.3 门禁与风险
 

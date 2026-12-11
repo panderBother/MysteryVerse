@@ -748,17 +748,17 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     closed / retrying 恢复 REST fallback；ticket 与连接失败按 1s 起步、15s
     封顶退避重连。player-scope 私有事件只发送给行动者，非行动者继续以 REST
     invalidation / refresh 补偿。
-  - **明确未实现**：`resync.request` / `heartbeat.ping`、Session 撤销广播、
-    StartCoordinator direct room event fanout、多实例验证和乱序/状态落后完整
-    R5 E2E。
+  - **明确未实现**：显式 `resync.request`、Session 撤销广播、StartCoordinator
+    direct room event fanout、多实例验证和乱序/状态落后完整 R5 E2E。
   - **测试命令**：`npm --workspace @mysteryverse/web run lint / typecheck /
     format:check / test:run / build`、`go vet ./...`、`go build ./...`、
     `go test ./... -count=1`、`npx playwright test
     tests/e2e/game-realtime.e2e.spec.ts`、`tests/e2e/room-realtime.e2e.spec.ts`
     和 `tests/e2e/game-lifecycle.e2e.spec.ts`。
-  - **测试结果**：Web lint / typecheck / prettier / Vitest（14 files、79
+  - **测试结果**：Web lint / typecheck / prettier / Vitest（14 files、80
     tests）/ build PASS；Go vet / build / 全量 tests PASS；真实 MySQL + Redis
-    7.2.7 + Go API/Runtime + Vite 环境下三组 Playwright PASS。
+    7.2.7 + Go API/Runtime + Vite 环境下三组 Playwright PASS。R5 前置
+    `heartbeat.ping` 的 Go 单测与 Web Vitest 已通过。
   - **剩余风险**：多实例推送、控制消息、StartCoordinator direct room event
     fanout、完整权限补偿和 R5 乱序/状态落后场景仍需后续验证；GATE-WS 不通过。
 

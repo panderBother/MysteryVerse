@@ -196,6 +196,31 @@ describe("GameRealtimeSync", () => {
     expect(harness.statuses).toContain("open");
   });
 
+  it("sends an application heartbeat and ignores the server pong", async () => {
+    const harness = createHarness();
+    await openFirst(harness);
+    const socket = harness.sockets[0]!;
+
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(JSON.parse(socket.sent[1]!)).toEqual({
+      event_type: "heartbeat.ping",
+      schema_version: 1,
+      payload: {},
+    });
+
+    socket.emit({
+      event_id: "pong-1",
+      event_type: "heartbeat.pong",
+      stream: "system",
+      stream_id: "system",
+      seq: 2,
+      schema_version: 1,
+      timestamp: "2026-12-11T00:00:00Z",
+      payload: { server_time: "2026-12-11T00:00:20Z", room_seq: 0, game_seq: 12 },
+    });
+    expect(harness.events).toHaveLength(0);
+  });
+
   it("accepts a viewer-scoped snapshot and deduplicates events", async () => {
     const harness = createHarness();
     await openFirst(harness);

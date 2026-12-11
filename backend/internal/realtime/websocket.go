@@ -119,6 +119,10 @@ type roomChatSubscribePayload struct {
 	ProtocolVersion string `json:"protocol_version"`
 }
 
+type heartbeatPingPayload struct {
+	ClientTime string `json:"client_time,omitempty"`
+}
+
 func (s *WebSocketServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.URL.Path != "/ws/v1" {
 		http.NotFound(w, r)
@@ -234,6 +238,7 @@ func (s *WebSocketServer) handleSubscribe(
 		if err := s.writeRoomSnapshot(writer, connectionID, payload.RoomID, snapshot); err != nil {
 			return false, err
 		}
+		state.TrackRoomSeq(snapshot.CurrentSeq)
 		state.Subscribe(contracts.WebSocketStreamRoom, payload.RoomID)
 		if s.bridge != nil {
 			channel, _ := ChannelFor(contracts.WebSocketStreamRoom, payload.RoomID)
@@ -286,6 +291,7 @@ func (s *WebSocketServer) handleSubscribe(
 		if err := s.writeGameSnapshot(writer, connectionID, payload.GameID, snapshot); err != nil {
 			return false, err
 		}
+		state.TrackGameSeq(snapshot.CurrentSeq)
 		state.Subscribe(contracts.WebSocketStreamGame, payload.GameID)
 		if s.bridge != nil {
 			channel, _ := ViewerChannelFor(contracts.WebSocketStreamGame, payload.GameID, claims.UserID)
@@ -294,10 +300,38 @@ func (s *WebSocketServer) handleSubscribe(
 			}
 		}
 		return false, nil
+	case "heartbeat.ping":
+		var payload heartbeatPingPayload
+		if input.Payload != nil {
+			if err := decodeSubscribePayload(input, &payload); err != nil {
+				return false, err
+			}
+		}
+		if input.SchemaVersion != schemaVersion {
+			return false, apperror.New("PROTOCOL_UNSUPPORTED", "The heartbeat schema version is unsupported.", false, nil)
+		}
+		roomSeq, gameSeq, hasRoomSeq, hasGameSeq := state.trackedSequences()
+		response := map[string]any{
+			"server_time": s.now().UTC().Format(time.RFC3339Nano),
+		}
+		if hasRoomSeq {
+			response["room_seq"] = roomSeq
+		}
+		if hasGameSeq {
+			response["game_seq"] = gameSeq
+		}
+		envelope := systemEnvelope(s.now().UTC(), response)
+		envelope.EventType = "heartbeat.pong"
+		envelope.EventID = contracts.EventID(s.ids.New())
+		envelope.StreamID = contracts.Ulid(connectionID)
+		if err := validateEnvelope(envelope); err != nil {
+			return false, err
+		}
+		return false, writer.WriteJSON(envelope)
 	default:
 		return true, apperror.New(
 			"PROTOCOL_UNSUPPORTED",
-			"Only room.subscribe, room_chat.subscribe and game.subscribe are supported in R4B.",
+			"Only room.subscribe, room_chat.subscribe, game.subscribe and heartbeat.ping are supported in R4B.",
 			false,
 			nil,
 		)

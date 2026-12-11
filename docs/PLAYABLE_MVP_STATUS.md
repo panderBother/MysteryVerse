@@ -369,8 +369,8 @@ R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链�
 - GamePage `game.subscribe` 快照 + 增量已实现；R5 多实例、控制消息和完整权限补偿仍 `NOT VERIFIED`。
 - 真实 Redis / Go API / Vite / Playwright 加入与断线重连已 VERIFIED；乱序补偿、
   多实例和完整权限补偿 E2E 仍 `NOT VERIFIED`。
-- 没有 `resync.request` / `heartbeat.ping`、Session 撤销广播或
-  StartCoordinator direct room event fanout。
+- `heartbeat.ping` 服务端与 GamePage 客户端已打通；`resync.request`、
+  Session 撤销广播和 StartCoordinator direct room event fanout 仍缺失。
 - REST 仍保持权威投影；浏览器不信任 Redis 频道名，不宣称 exactly-once。
 
 ---
@@ -390,8 +390,9 @@ R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链�
 
 ### 28.2 未实现边界
 
-- 没有显式 `resync.request` / `heartbeat.ping` 客户端控制消息；seq gap 通过
-  断开重连和新 ticket + 快照补偿。
+- 显式 `heartbeat.ping` 已由 GamePage 每 20 秒发送并由服务端返回
+  `heartbeat.pong`；显式 `resync.request` 仍缺失，seq gap 通过断开重连和
+  新 ticket + 快照补偿。
 - 多实例 Realtime、Session 撤销广播、StartCoordinator direct room event
   fanout、完整权限补偿矩阵仍为 `NOT VERIFIED`。
 - REST / Go Runtime 仍是权威状态源；WS 只是缓存加速和增量通知，客户端不信任

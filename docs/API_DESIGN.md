@@ -1744,8 +1744,8 @@ R4B-2 / R4 Web 当前实现边界：
   事件暂不经该 publisher 发布。Game Runtime 的 viewer-directed outbox fanout
   仍是 game 持续推送来源。
 - RoomPage 已实现 room / room_chat reducer；GamePage 已实现 game 快照/增量
-  reducer。`resync.request` / `heartbeat.ping` 控制消息和 Session 撤销广播
-  仍未实现。
+  reducer。`heartbeat.ping` 已在服务端与 GamePage 客户端打通；
+  `resync.request`、Session 撤销广播仍未实现。
 - WebSocket 快照必须由权威 Runtime 重建；Redis 不是快照或权威状态源。客户端
   仍需以 MySQL/REST 投影为补偿依据。
 - 本节实现边界不改变已冻结契约；GATE-WS 不因 R4B-2 / R4B-3 / R4 Web 通过。
@@ -1902,7 +1902,10 @@ fallback。持续增量由授权 viewer-directed outbox fanout 提供。
 }
 ```
 
-服务端返回 `heartbeat.pong`，包含 `server_time` 和当前 room/game seq。
+R5 前置已实现：GamePage 客户端在订阅成功后按 20 秒发送 `heartbeat.ping`；
+服务端返回 `heartbeat.pong`，包含 `server_time`，并在快照边界可跟踪时返回
+当前 `room_seq` / `game_seq`。seq 缺口仍以重连快照 / REST 补偿，不宣称
+exactly-once。`resync.request` 仍未实现。
 
 #### 8.3.6 `message.ack`
 

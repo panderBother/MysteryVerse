@@ -26,6 +26,35 @@ type connectionState struct {
 	closed  bool
 	streams map[contracts.WebSocketStream]string
 	queue   chan contracts.WebSocketEnvelope
+
+	roomSeq    uint64
+	gameSeq    uint64
+	hasRoomSeq bool
+	hasGameSeq bool
+}
+
+// TrackRoomSeq remembers the server-generated room snapshot boundary. It is
+// only used to answer a client heartbeat and is never treated as authority.
+func (c *connectionState) TrackRoomSeq(seq uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.roomSeq = seq
+	c.hasRoomSeq = true
+}
+
+// TrackGameSeq remembers the server-generated game snapshot boundary. It is
+// only used to answer a client heartbeat and is never treated as authority.
+func (c *connectionState) TrackGameSeq(seq uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.gameSeq = seq
+	c.hasGameSeq = true
+}
+
+func (c *connectionState) trackedSequences() (roomSeq, gameSeq uint64, hasRoom, hasGame bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.roomSeq, c.gameSeq, c.hasRoomSeq, c.hasGameSeq
 }
 
 // ConnectionRegistry keeps live connections for the push bridge. It is
