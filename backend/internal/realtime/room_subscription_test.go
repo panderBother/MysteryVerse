@@ -37,7 +37,7 @@ func TestWebSocketRoomSnapshotSubscription(t *testing.T) {
 		t.Fatalf("Issue() error = %v", err)
 	}
 
-	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), []string{"https://app.test"}, nil)
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), NewConnectionRegistry(), nil, []string{"https://app.test"}, nil)
 	apiServer := httptest.NewServer(wsServer)
 	t.Cleanup(apiServer.Close)
 
@@ -100,7 +100,7 @@ func TestWebSocketRoomChatSnapshotSubscription(t *testing.T) {
 		t.Fatalf("Issue() error = %v", err)
 	}
 
-	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), nil, nil)
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), NewConnectionRegistry(), nil, nil, nil)
 	apiServer := httptest.NewServer(wsServer)
 	t.Cleanup(apiServer.Close)
 
@@ -154,7 +154,7 @@ func TestWebSocketRejectsUnauthorizedRoom(t *testing.T) {
 	}
 
 	otherRoomID := id.ULIDGenerator{}.New()
-	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), nil, nil)
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), NewConnectionRegistry(), nil, nil, nil)
 	apiServer := httptest.NewServer(wsServer)
 	t.Cleanup(apiServer.Close)
 
@@ -193,7 +193,7 @@ func TestWebSocketRejectsUnsupportedStream(t *testing.T) {
 		t.Fatalf("Issue() error = %v", err)
 	}
 
-	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), nil, nil)
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), NewConnectionRegistry(), nil, nil, nil)
 	apiServer := httptest.NewServer(wsServer)
 	t.Cleanup(apiServer.Close)
 
@@ -236,7 +236,7 @@ func TestWebSocketRoomChatSnapshotKeepsHeartbeatAlive(t *testing.T) {
 		t.Fatalf("Issue() error = %v", err)
 	}
 
-	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), nil, nil)
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), NewConnectionRegistry(), nil, nil, nil)
 	apiServer := httptest.NewServer(wsServer)
 	t.Cleanup(apiServer.Close)
 

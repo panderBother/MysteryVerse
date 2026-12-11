@@ -1,0 +1,204 @@
+package realtime
+
+import (
+	"sync"
+
+	"github.com/mysteryverse/mysteryverse/backend/internal/contracts"
+)
+
+const connectionQueueSize = 64
+
+// outboundWriter is the subset of the connection writer used by pumps. It is
+// an interface so registry tests can simulate slow or failing consumers.
+type outboundWriter interface {
+	WriteJSON(value any) error
+}
+
+// connectionState is one live WebSocket connection and its subscription state.
+// Subscription membership is always re-checked against ticket claims before
+// delivery; Redis channel names never grant authorization by themselves.
+type connectionState struct {
+	id     string
+	claims TicketClaims
+	writer outboundWriter
+
+	mu      sync.Mutex
+	closed  bool
+	streams map[contracts.WebSocketStream]string
+	queue   chan contracts.WebSocketEnvelope
+}
+
+// ConnectionRegistry keeps live connections for the push bridge. It is
+// process-local: another instance never delivers to these connections.
+type ConnectionRegistry struct {
+	mu   sync.RWMutex
+	cons map[string]*connectionState
+}
+
+func NewConnectionRegistry() *ConnectionRegistry {
+	return &ConnectionRegistry{cons: map[string]*connectionState{}}
+}
+
+// Register adds a connection and starts its outbound pump.
+func (r *ConnectionRegistry) Register(
+	id string,
+	claims TicketClaims,
+	writer outboundWriter,
+) *connectionState {
+	state := &connectionState{
+		id:      id,
+		claims:  claims,
+		writer:  writer,
+		streams: map[contracts.WebSocketStream]string{},
+		queue:   make(chan contracts.WebSocketEnvelope, connectionQueueSize),
+	}
+	r.mu.Lock()
+	r.cons[id] = state
+	r.mu.Unlock()
+	go state.pump()
+	return state
+}
+
+// Unregister removes a connection and returns the Redis channels it held so
+// the caller can release them. The result reflects subscription streams that
+// were actually attached.
+func (r *ConnectionRegistry) Unregister(id string) *connectionState {
+	r.mu.Lock()
+	state := r.cons[id]
+	delete(r.cons, id)
+	r.mu.Unlock()
+	if state != nil {
+		state.close()
+	}
+	return state
+}
+
+// Enqueue delivers an already-authorized envelope to every connection whose
+// ticket claims and explicit subscriptions match the stream. It returns the
+// number of successful deliveries; a slow consumer is closed, not blocked.
+func (r *ConnectionRegistry) Enqueue(
+	stream contracts.WebSocketStream,
+	streamID string,
+	viewerUserID string,
+	envelope contracts.WebSocketEnvelope,
+) int {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	delivered := 0
+	for _, state := range r.cons {
+		if !state.matches(stream, streamID, viewerUserID) {
+			continue
+		}
+		if state.enqueue(envelope) {
+			delivered++
+		}
+	}
+	return delivered
+}
+
+// Subscribe records that the connection explicitly subscribed to a stream
+// instance. Delivery requires both this record and matching ticket claims.
+func (c *connectionState) Subscribe(
+	stream contracts.WebSocketStream,
+	streamID string,
+) {
+	c.mu.Lock()
+	c.streams[stream] = streamID
+	c.mu.Unlock()
+}
+
+// subscribedStream returns the stream instance id under the registry read
+// path. Callers must not mutate through this helper.
+func (c *connectionState) subscribedStream(stream contracts.WebSocketStream) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.streams[stream]
+}
+
+func (c *connectionState) matches(
+	stream contracts.WebSocketStream,
+	streamID string,
+	viewerUserID string,
+) bool {
+	switch stream {
+	case contracts.WebSocketStreamRoom, contracts.WebSocketStreamRoomChat:
+		return c.claims.RoomID != "" &&
+			c.claims.RoomID == streamID &&
+			c.subscribedStream(stream) == streamID
+	case contracts.WebSocketStreamGame:
+		return c.claims.GameID != "" &&
+			c.claims.GameID == streamID &&
+			c.claims.UserID != "" &&
+			c.claims.UserID == viewerUserID &&
+			c.subscribedStream(stream) == streamID
+	default:
+		return false
+	}
+}
+
+// enqueue drops the envelope into the bounded outbound queue. When the queue
+// is full the connection is closed: a slow consumer must not block the push
+// bridge or other connections. The client recovers via snapshot + REST.
+func (c *connectionState) enqueue(envelope contracts.WebSocketEnvelope) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return false
+	}
+	select {
+	case c.queue <- envelope:
+		return true
+	default:
+		c.closed = true
+		close(c.queue)
+		return false
+	}
+}
+
+// close stops the pump after draining queued envelopes.
+func (c *connectionState) close() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.closed {
+		return
+	}
+	c.closed = true
+	close(c.queue)
+}
+
+// channels returns the Redis channels this connection held. It is used after
+// unregister so ref-counted bridge subscriptions can be released.
+func (c *connectionState) channels() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	result := make([]string, 0, len(c.streams))
+	for stream, streamID := range c.streams {
+		switch stream {
+		case contracts.WebSocketStreamGame:
+			channel, err := ViewerChannelFor(stream, streamID, c.claims.UserID)
+			if err == nil {
+				result = append(result, channel)
+			}
+		default:
+			channel, err := ChannelFor(stream, streamID)
+			if err == nil {
+				result = append(result, channel)
+			}
+		}
+	}
+	return result
+}
+
+func (c *connectionState) pump() {
+	for envelope := range c.queue {
+		if err := c.writer.WriteJSON(envelope); err != nil {
+			c.mu.Lock()
+			if !c.closed {
+				c.closed = true
+				close(c.queue)
+			}
+			c.mu.Unlock()
+			return
+		}
+	}
+}

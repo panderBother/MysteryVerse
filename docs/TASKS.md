@@ -662,6 +662,38 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
   - **剩余风险**：无持续事件推送集成、无重连 / 断线 / 背压 E2E；GATE-WS
     不通过；生产 Redis / 多实例 NOT VERIFIED。
 
+- `REALTIME-R4B-2`：授权连接注册表、Redis 订阅桥接与持续推送通道。
+  - **状态**：`DONE`；仅覆盖服务端注册表 / 桥接范围，不宣称 GATE-WS 通过，
+    `P1-GO-006` 继续保持 `DOING`。
+  - **Decision**：MySQL / Room Runtime / Game Runtime 继续唯一权威；Redis
+    只承担非权威 at-least-once 扇出；不修改 DQ / Proposed ADR；不宣称
+    exactly-once。
+  - **实际变更**：`backend/internal/platform/redis/subscribe.go`、
+    `backend/internal/realtime/registry.go`、`push_bridge.go`、
+    `registry_test.go`、`push_bridge_test.go`、`websocket.go`、
+    `ticket_test.go`、`room_subscription_test.go`、
+    `backend/cmd/realtime-runtime/main.go`。
+  - **实现语义**：进程内 `ConnectionRegistry` 保存连接 claims、显式订阅
+    状态和有界 outbound queue；只有 room / room_chat 的 `room_id`、game 的
+    `game_id + viewer_user_id` 与 ticket claims 和显式订阅同时匹配才投递。
+    `PushBridge` 订阅 `mv:realtime:v1:<stream>:<stream_id>[:viewer:<id>]`，
+    频道按连接引用计数共享；envelope 重新校验 stream / stream_id / game_id
+    后转发。慢消费者队列溢出会关闭连接，客户端通过快照 + REST 补偿。
+    realtime-runtime 已接线 registry、bridge、`Run(ctx)` 和 `Close()`。
+  - **明确未实现**：Room Runtime 尚未向 Redis 发布 room / room_chat 事件，
+    等待房持续推送仍依赖 REST 轮询；`resync.request` /
+    `heartbeat.ping` 控制消息、Session 撤销广播、Web reducer 和重连 E2E
+    仍未实现。
+  - **测试命令**：`go build ./...`、`go vet ./...`、`go test ./... -count=1`、
+    `go test ./internal/realtime -count=1 -v`。
+  - **测试结果**：Go build / vet / 全量 tests PASS；realtime 33 tests PASS。
+    miniredis E2E 覆盖 room 与 viewer-directed game 推送、未授权 viewer
+    不投递、频道解析、禁用 bridge、共享频道引用计数和慢消费者关闭。本轮未
+    修改 SQL / Contracts，database 与 contracts check 不触发。真实 Redis /
+    MySQL / 多实例 WS 部署为 `NOT VERIFIED`。
+  - **剩余风险**：room / room_chat publisher 缺失；无生产 Redis、多实例、
+    重连 / 断线 / 背压 E2E；GATE-WS 不通过。
+
 - `PLAY-008`：两浏览器完整 Playwright 闭环。
   - **状态**：`DONE`；真实 MySQL/API/浏览器闭环已验证，Docker/Compose 仍不在本轮范围。
   - **实际变更**：新增 `tests/e2e/game-lifecycle.e2e.spec.ts`；验证双独立

@@ -1788,3 +1788,37 @@ R4B-1 在 R4A 之上补齐房间与等待房聊天的服务端订阅快照：
 
 R4B-2 不得让浏览器直接订阅 Redis，也不得把快照能力描述为持续推送完成；
 必须先补齐连接注册表、授权频道桥接和背压集成，再进入 Web reducer 与重连 E2E。
+
+## 24. Realtime R4B-2 实现边界审查
+
+### 24.1 实现结论
+
+R4B-2 在 R4A/R4B-1 快照与心跳之上补齐服务端持续推送通道：
+
+- `ConnectionRegistry` 保存连接 claims、显式订阅状态和有界 outbound queue。
+- 投递必须同时满足显式订阅和 ticket claims：room / room_chat 匹配
+  `room_id`；game 匹配 `game_id + viewer_user_id`，未授权 viewer 不投递。
+- `PushBridge` 对 `mv:realtime:v1` 授权频道做引用计数订阅；Redis envelope
+  重新校验 stream / stream_id / game_id 后转发。Redis 仍是 at-least-once、
+  非权威、可丢失通道。
+- 慢消费者队列溢出或写失败时连接被关闭，客户端通过权威快照和 REST 补偿；
+  realtime-runtime 已接线 registry、bridge、`Run(ctx)` 和 `Close()`。
+- miniredis E2E 覆盖 room push、viewer-directed game push、未授权 viewer
+  不投递、频道解析、禁用 bridge、共享频道引用计数和慢消费者关闭。
+
+### 24.2 明确边界
+
+Room Runtime 仍不向 Redis 发布 room / room_chat 事件，因此等待房持续推送
+尚未端到端完成；该 publisher 归入 R4B-3。当前不存在 `resync.request` /
+`heartbeat.ping` 控制消息、Session 撤销广播或 Web reducer。
+
+### 24.3 门禁与风险
+
+| 项目 | 结论 |
+| --- | --- |
+| ADR-002 / 004 / 005 / 006 | 保持 Accepted，本轮未修改语义 |
+| DQ / Proposed ADR | 保持不变 |
+| GATE-WS | 不通过：缺少 Room Runtime room/room_chat publisher、`resync.request` / `heartbeat.ping`、Session 撤销广播、Web reducer、重连 / 多实例 E2E |
+| GATE-GAMESTATE | 不通过：未改变权威状态语义 |
+| Exactly-once | 不宣称；Redis push 是 at-least-once，客户端以 `event_id` 去重并用快照补偿 |
+| 生产 Realtime | NOT VERIFIED：本机无 Docker；真实 Redis / MySQL / 多实例 WS 部署未验证 |

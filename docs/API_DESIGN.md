@@ -1723,7 +1723,7 @@ const socket = new WebSocket(
 
 不要在 URL 中携带 ticket。若网关不支持子协议传 ticket，可改用首帧 `client.auth`，但服务端在认证成功前不得推送任何房间数据。
 
-R4B-1 当前服务端边界：
+R4B-2 当前服务端边界：
 
 - 已实现 Session + CSRF 获取 30 秒一次性 ticket、`mvws.v1` 子协议、Origin 校验、
   room/game 绑定、`server.ready`、`game.subscribe -> game.snapshot`、
@@ -1734,11 +1734,18 @@ R4B-1 当前服务端边界：
   claims 的 `room_id` 完全一致；`game_id` 必须与 `game_id` claim 一致，越权以
   `FORBIDDEN_VIEW` 关闭连接。room 快照由 Room Runtime `Projection + RoomEvents`
   重建；room_chat 快照由 `room_messages.chat_seq` 边界重建，不缓存私有状态。
-- 尚未实现持续事件推送（Redis 订阅桥接）、连接注册表、`resync.request` /
-  `heartbeat.ping` 控制消息、Session 撤销广播和浏览器 reducer。
+- 已实现授权连接注册表和 Redis 订阅桥接。连接必须先显式订阅；room /
+  room_chat 按 claims.room_id 匹配，game 额外按 `viewer_user_id` 匹配。服务
+  端重新校验 envelope 后转发；慢消费者关闭。该通道是 at-least-once，
+  客户端必须以 `event_id` 去重并用快照 / REST 补偿。
+- Room Runtime 尚未向 Redis 发布 room / room_chat 事件；等待房持续推送仍
+  依赖 REST 轮询。Game Runtime 的 viewer-directed outbox fanout 是当前
+  game 持续推送来源。
+- 尚未实现 `resync.request` / `heartbeat.ping` 控制消息、Session 撤销广播
+  和浏览器 reducer。
 - WebSocket 快照必须由权威 Runtime 重建；Redis 不是快照或权威状态源。客户端
   仍需以 MySQL/REST 投影为补偿依据。
-- 本节实现边界不改变已冻结契约；GATE-WS 不因 R4B-1 通过。
+- 本节实现边界不改变已冻结契约；GATE-WS 不因 R4B-2 通过。
 
 ### 8.2 统一消息信封
 
@@ -1809,8 +1816,8 @@ R4B-1 当前服务端边界：
 }
 ```
 
-服务端再次校验成员；R4B-1 实现返回按 viewer 重建的 `room.snapshot`，
-增量 `room.event` 转发仍由 R4B-2 持续推送实现。`room_id` 与 ticket claims
+服务端再次校验成员；R4B-2 实现返回按 viewer 重建的 `room.snapshot`；订阅后的已发布 envelope
+由授权 registry + Redis bridge 转发。Room Runtime publisher 仍待 R4B-3。`room_id` 与 ticket claims
 不一致时返回 `server.error` 并关闭连接。
 
 #### 8.3.2 `room_chat.subscribe`
@@ -1828,10 +1835,10 @@ R4B-1 当前服务端边界：
 }
 ```
 
-R4B-1 实现返回按 `chat_seq` 边界重建的 `room_chat.snapshot`：消息按
+R4B-2 实现返回按 `chat_seq` 边界重建的 `room_chat.snapshot`：消息按
 `chat_seq` 升序排列，`seq` 字段为当前最大 `chat_seq`，`has_more` 表示
 快照被截断、需继续通过 REST 游标补齐。持续 `room.message_received`
-转发由 R4B-2 实现。
+由已发布 envelope 经授权 bridge 转发；Room Runtime publisher 仍待 R4B-3。
 
 #### 8.3.3 `game.subscribe`
 

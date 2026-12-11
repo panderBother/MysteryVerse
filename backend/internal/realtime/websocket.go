@@ -34,6 +34,8 @@ type WebSocketServer struct {
 	tickets        *TicketStore
 	snapshots      *GameSnapshotProvider
 	rooms          *RoomSnapshotProvider
+	registry       *ConnectionRegistry
+	bridge         *PushBridge
 	allowedOrigins []string
 	ids            id.Generator
 	now            func() time.Time
@@ -44,13 +46,20 @@ func NewWebSocketServer(
 	tickets *TicketStore,
 	snapshots *GameSnapshotProvider,
 	rooms *RoomSnapshotProvider,
+	registry *ConnectionRegistry,
+	bridge *PushBridge,
 	allowedOrigins []string,
 	logger *slog.Logger,
 ) *WebSocketServer {
+	if registry == nil {
+		registry = NewConnectionRegistry()
+	}
 	return &WebSocketServer{
 		tickets:        tickets,
 		snapshots:      snapshots,
 		rooms:          rooms,
+		registry:       registry,
+		bridge:         bridge,
 		allowedOrigins: allowedOrigins,
 		ids:            id.ULIDGenerator{},
 		now:            time.Now,
@@ -154,6 +163,14 @@ func (s *WebSocketServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	conn.SetReadLimit(maxMessageBytes)
 	writer := &connWriter{conn: conn}
+	state := s.registry.Register(connectionID, claims, writer)
+	defer func() {
+		for _, channel := range state.channels() {
+			s.bridge.Unsubscribe(context.Background(), channel)
+		}
+		s.registry.Unregister(connectionID)
+		_ = conn.Close()
+	}()
 
 	// Heartbeat: the server pings and closes the connection when the client
 	// stops answering. Incoming reads and pongs refresh the read deadline.
@@ -173,7 +190,7 @@ func (s *WebSocketServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return
 		}
-		done, err := s.handleSubscribe(r.Context(), writer, connectionID, claims, input)
+		done, err := s.handleSubscribe(r.Context(), writer, connectionID, claims, state, input)
 		if err != nil {
 			_ = s.failConnection(writer, connectionID, err)
 			return
@@ -192,6 +209,7 @@ func (s *WebSocketServer) handleSubscribe(
 	writer *connWriter,
 	connectionID string,
 	claims TicketClaims,
+	state *connectionState,
 	input subscribeMessage,
 ) (bool, error) {
 	switch input.EventType {
@@ -210,7 +228,17 @@ func (s *WebSocketServer) handleSubscribe(
 		if err != nil {
 			return false, err
 		}
-		return false, s.writeRoomSnapshot(writer, connectionID, payload.RoomID, snapshot)
+		if err := s.writeRoomSnapshot(writer, connectionID, payload.RoomID, snapshot); err != nil {
+			return false, err
+		}
+		state.Subscribe(contracts.WebSocketStreamRoom, payload.RoomID)
+		if s.bridge != nil {
+			channel, _ := ChannelFor(contracts.WebSocketStreamRoom, payload.RoomID)
+			if channel != "" {
+				_ = s.bridge.Subscribe(ctx, channel)
+			}
+		}
+		return false, nil
 	case "room_chat.subscribe":
 		var payload roomChatSubscribePayload
 		if err := decodeSubscribePayload(input, &payload); err != nil {
@@ -226,7 +254,17 @@ func (s *WebSocketServer) handleSubscribe(
 		if err != nil {
 			return false, err
 		}
-		return false, s.writeRoomChatSnapshot(writer, connectionID, payload.RoomID, snapshot)
+		if err := s.writeRoomChatSnapshot(writer, connectionID, payload.RoomID, snapshot); err != nil {
+			return false, err
+		}
+		state.Subscribe(contracts.WebSocketStreamRoomChat, payload.RoomID)
+		if s.bridge != nil {
+			channel, _ := ChannelFor(contracts.WebSocketStreamRoomChat, payload.RoomID)
+			if channel != "" {
+				_ = s.bridge.Subscribe(ctx, channel)
+			}
+		}
+		return false, nil
 	case "game.subscribe":
 		var payload gameSubscribePayload
 		if err := decodeSubscribePayload(input, &payload); err != nil {
@@ -242,7 +280,17 @@ func (s *WebSocketServer) handleSubscribe(
 		if err != nil {
 			return false, err
 		}
-		return false, s.writeGameSnapshot(writer, connectionID, payload.GameID, snapshot)
+		if err := s.writeGameSnapshot(writer, connectionID, payload.GameID, snapshot); err != nil {
+			return false, err
+		}
+		state.Subscribe(contracts.WebSocketStreamGame, payload.GameID)
+		if s.bridge != nil {
+			channel, _ := ViewerChannelFor(contracts.WebSocketStreamGame, payload.GameID, claims.UserID)
+			if channel != "" {
+				_ = s.bridge.Subscribe(ctx, channel)
+			}
+		}
+		return false, nil
 	default:
 		return true, apperror.New(
 			"PROTOCOL_UNSUPPORTED",

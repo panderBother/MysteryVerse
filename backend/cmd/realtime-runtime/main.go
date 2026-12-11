@@ -67,13 +67,23 @@ func main() {
 	)
 	snapshots := realtime.NewGameSnapshotProvider(gameRuntime)
 	roomSnapshots := realtime.NewRoomSnapshotProvider(roomService)
+	registry := realtime.NewConnectionRegistry()
+	pushBridge := realtime.NewPushBridge(redisClient, registry)
 	websocketServer := realtime.NewWebSocketServer(
 		realtime.NewTicketStore(redisClient),
 		snapshots,
 		roomSnapshots,
+		registry,
+		pushBridge,
 		cfg.Auth.AllowedOrigins,
 		logger,
 	)
+	go func() {
+		logger.Info("realtime push bridge starting")
+		pushBridge.Run(ctx)
+		logger.Info("realtime push bridge stopped")
+	}()
+	defer func() { _ = pushBridge.Close() }()
 
 	healthService := health.New(cfg.ServiceName, version.ServiceVersion).
 		WithReadinessCheck("mysql", db.Ping).
