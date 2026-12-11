@@ -1855,3 +1855,37 @@ StartCoordinator 在 Game Runtime 事务内直接写入的 `room.started` 等事
 | GATE-GAMESTATE | 不通过：未改变权威状态语义 |
 | Exactly-once | 不宣称；发布失败不回滚业务，客户端以 `event_id` 去重并用快照补偿 |
 | 生产 Realtime | NOT VERIFIED：本机无 Docker；真实 Redis / MySQL / 多实例 WS 部署未验证 |
+
+
+## 26. Realtime R4 Web Room Sync 实现边界审查
+
+### 26.1 实现结论
+
+R4 Web 在 RoomPage 接入“先快照、后增量、REST 权威补偿”：
+
+- 连接流程为 Session + CSRF ticket、`mvws.ticket.<token>` 子协议、
+  `server.ready`、`room.subscribe` 和 `room_chat.subscribe`。
+- WebSocket 快照由 Go 重建；RoomPage 将授权投影/事件/消息写入 React Query。
+- room 增量触发 `["room", room_id]` REST invalidation，聊天增量触发 messages
+  invalidation；bounded `event_id` 去重，`seq` gap 触发快照重连。
+- WS `open` 时停用原 REST 轮询；`closed` / `retrying` 恢复轮询。连接失败
+  按 1s、2s、4s……15s 封顶退避，dispose 不再重连。
+
+### 26.2 明确边界
+
+本轮只覆盖 Waiting Room 的 room / room_chat。GamePage `game.subscribe`、
+真实 Redis/API/Playwright 重连、多实例推送、`resync.request` /
+`heartbeat.ping`、Session 撤销广播和 StartCoordinator direct room events
+仍未实现。REST DTO 保持权威投影，浏览器不信任 Redis 频道名，不宣称
+exactly-once，GATE-WS 不通过。
+
+### 26.3 门禁与风险
+
+| 项目 | 结论 |
+| --- | --- |
+| ADR-002 / 004 / 005 / 006 | 保持 Accepted，本轮未修改语义 |
+| DQ / Proposed ADR | 保持不变 |
+| GATE-WS | 不通过：缺 GamePage stream、真实重连 E2E、控制消息、多实例验证 |
+| GATE-GAMESTATE | 不通过：未改变权威状态语义 |
+| Exactly-once | 不宣称；客户端按 `event_id` 去重并用 REST / 快照补偿 |
+| 生产 Realtime | NOT VERIFIED：本机无 Docker；真实 Redis / MySQL / 多实例 WS 部署未验证 |

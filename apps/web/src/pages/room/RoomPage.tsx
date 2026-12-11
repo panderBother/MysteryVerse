@@ -12,7 +12,7 @@ import {
   UserMinus,
   XCircle,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import {
@@ -31,6 +31,7 @@ import type { HostAction } from "../../features/room/api";
 import { useSessionQuery } from "../../features/auth/api";
 import type { InvitationCreateResponse, RoomJoinRequest } from "../../generated/contracts";
 import { AppError, toAppError } from "../../lib/errors";
+import { useRoomRealtime, type RealtimeStatus } from "../../realtime";
 import { createUlid } from "../../lib/ulid";
 
 export function RoomPage(): React.JSX.Element {
@@ -52,25 +53,32 @@ export function RoomPage(): React.JSX.Element {
     detail: string;
   } | null>(null);
 
+  const realtimeStatusRef = useRef<RealtimeStatus>("idle");
   const projection = useQuery({
     queryKey: ["room", roomId],
     queryFn: () => getRoomProjection(roomId),
     enabled: roomId.length > 0,
     retry: false,
-    refetchInterval: 3_000,
+    refetchInterval: () => (realtimeStatusRef.current === "open" ? false : 3_000),
   });
   const joined = projection.isSuccess;
+  useRoomRealtime({
+    roomID: roomId,
+    enabled: joined,
+    statusRef: realtimeStatusRef,
+  });
+
   const messages = useQuery({
     queryKey: ["room", roomId, "messages"],
     queryFn: () => listRoomMessages(roomId),
     enabled: joined,
-    refetchInterval: 2_000,
+    refetchInterval: () => (realtimeStatusRef.current === "open" ? false : 2_000),
   });
   const events = useQuery({
     queryKey: ["room", roomId, "events"],
     queryFn: () => listRoomEvents(roomId),
     enabled: joined,
-    refetchInterval: 2_500,
+    refetchInterval: () => (realtimeStatusRef.current === "open" ? false : 2_500),
   });
 
   const joinMutation = useMutation({

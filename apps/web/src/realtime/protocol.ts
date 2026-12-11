@@ -1,0 +1,89 @@
+import type { RoomMessage, RoomProjection, Timestamp } from "../generated/contracts";
+
+export const REALTIME_PROTOCOL_VERSION = "mvws.v1";
+export const TICKET_SUBPROTOCOL_PREFIX = "mvws.ticket.";
+
+export type RealtimeStream = "system" | "room" | "room_chat" | "game";
+
+export interface RealtimeTicketRequest {
+  room_id: string;
+  game_id?: string;
+  last_room_seq?: number;
+  last_game_seq?: number;
+  protocol_version: typeof REALTIME_PROTOCOL_VERSION;
+}
+
+export interface RealtimeTicket {
+  ticket: string;
+  ws_url: string;
+  expires_at: Timestamp;
+  connection_id_hint: string;
+}
+
+export interface RealtimeEnvelope {
+  event_id: string;
+  event_type: string;
+  stream: RealtimeStream;
+  stream_id: string;
+  seq: number;
+  schema_version: number;
+  game_id?: string;
+  timestamp: Timestamp;
+  payload: unknown;
+}
+
+export interface RoomEventSnapshotItem {
+  event_id: string;
+  event_type: string;
+  stream: string;
+  stream_id: string;
+  seq: number;
+  schema_version: number;
+  actor_type: string | null;
+  actor_id: string | null;
+  timestamp: Timestamp;
+  payload: {
+    schema_version?: string;
+    game_id?: string;
+    [key: string]: unknown;
+  };
+}
+
+export interface RoomSnapshotPayload {
+  projection: RoomProjection;
+  events: RoomEventSnapshotItem[];
+  current_seq: number;
+  has_more: boolean;
+}
+
+export interface RoomChatSnapshotPayload {
+  messages: RoomMessage[];
+  current_chat_seq: number;
+  has_more: boolean;
+}
+
+export interface RealtimeSubscriptionRequest {
+  event_type: "room.subscribe" | "room_chat.subscribe";
+  schema_version: 1;
+  payload: {
+    room_id: string;
+    last_room_seq?: number;
+    last_chat_seq?: number;
+    protocol_version: typeof REALTIME_PROTOCOL_VERSION;
+  };
+}
+
+export function isRealtimeEnvelope(value: unknown): value is RealtimeEnvelope {
+  if (typeof value !== "object" || value === null) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
+  return (
+    typeof record["event_id"] === "string" &&
+    typeof record["event_type"] === "string" &&
+    typeof record["stream"] === "string" &&
+    typeof record["stream_id"] === "string" &&
+    typeof record["seq"] === "number" &&
+    typeof record["payload"] !== "undefined"
+  );
+}

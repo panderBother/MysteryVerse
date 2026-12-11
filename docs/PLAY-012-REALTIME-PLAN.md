@@ -4,7 +4,7 @@
 > 状态：R1 DONE；R2 Contracts FROZEN；R3 Go Adapter DONE；R3b Go Runtime Outbox
 > Fanout DONE；R4A Ticket + `mvws.v1` Game Snapshot DONE；R4B-1 房间/聊天订阅快照 +
 > 心跳/背压 DONE；R4B-2 连接注册表 + Redis 订阅推送桥接 DONE；R4B-3 room / room_chat
-> publisher DONE；R4 Web / R5 NOT STARTED
+> publisher DONE；R4 Web Room Sync PARTIAL；R5 NOT STARTED
 > 边界：ADR-002/004/005/006 已按 Realtime R1 接受；R2 仅冻结契约，不实现
 > WebSocket。Memory、运营后台、PlayerContext 等仍 Proposed，不得冻结。
 
@@ -62,8 +62,8 @@
 | R3 | Go Runtime 增加 Redis Pub/Sub 或 Stream 发布适配和授权 Viewer 快照重建 | DONE：Go adapter + miniredis tests |
 | R3b | Game Runtime commit 后授权 Viewer fanout + MySQL outbox 补偿 | DONE：Go integration + miniredis viewer fanout |
 | R4A | Ticket / `mvws.v1` 握手授权 / `game.subscribe -> game.snapshot` | DONE：Go ticket + WebSocket tests；GATE-WS 不通过 |
-| R4B | 房间与聊天流、连接注册表、心跳、持续推送和背压 | PARTIAL：R4B-1 快照/心跳/背压 DONE；R4B-2 registry + Redis push bridge DONE；R4B-3 room/room_chat 提交后 fanout DONE；StartCoordinator direct events 与 Web reducer 仍待 R4 Web |
-| R4 | Web 用“先快照、后增量”替换轮询，并保留 REST fallback | NOT STARTED：Web Vitest / Playwright 重连测试 |
+| R4B | 房间与聊天流、连接注册表、心跳、持续推送和背压 | PARTIAL：R4B-1 快照/心跳/背压 DONE；R4B-2 registry + Redis push bridge DONE；R4B-3 room/room_chat 提交后 fanout DONE；StartCoordinator direct events 待补；RoomPage 快照/增量 reducer PARTIAL |
+| R4 | Web 用“先快照、后增量”替换轮询，并保留 REST fallback | PARTIAL：RoomPage room/room_chat 客户端与 Vitest DONE；真实 Redis/API/Playwright 重连 E2E 和 GamePage game stream NOT VERIFIED / NOT STARTED |
 | R5 | E2E 覆盖断线重连、乱序去重、状态落后补偿和权限投影 | 双 Browser Context + 真实 MySQL |
 | R6 | 等待房聊天单独按 ADR-006 接入，不与游戏事件流混用 | 独立 contract 和测试 |
 
@@ -117,5 +117,11 @@
   `RoomFanoutAdapter` 将其映射为 frozen envelope 并发布到共享
   `mv:realtime:v1` 频道；发布失败不回滚业务，REST 事件仍为补偿来源。
   StartCoordinator 在 Game Runtime 事务内直接写入的 room 事件暂不覆盖。
-- 下一步：R4 Web 用“先快照、后增量”替换轮询，保留 REST fallback，并补充
-  Web Vitest / Playwright 重连测试；不得让浏览器直接信任 Redis 频道名。
+- R4 Web：新增浏览器 `mvws.v1` ticket 客户端、room / room_chat 订阅、
+  server-ready 同步、事件序号去重/缺口检测、重连退避和 REST invalidation。
+  RoomPage 在 WS open 时停用原轮询；REST 仍为权威查询来源，WS 快照/事件只
+  更新或失效 React Query 缓存。Web Vitest 覆盖订阅、快照、去重、gap 重连、
+  退避和 dispose；真实 Redis/API/Playwright 重连 E2E 与 GamePage game stream
+  仍 `NOT VERIFIED` / 未实现。
+- 下一步：先做 R4 Web 真实 API + Redis 集成与 Playwright 重连验证，再实现
+  GamePage `game.subscribe` 快照/增量；不得让浏览器直接信任 Redis 频道名。

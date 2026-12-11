@@ -1723,9 +1723,9 @@ const socket = new WebSocket(
 
 不要在 URL 中携带 ticket。若网关不支持子协议传 ticket，可改用首帧 `client.auth`，但服务端在认证成功前不得推送任何房间数据。
 
-R4B-2 当前服务端边界：
+R4B-2 / R4 Web 当前实现边界：
 
-- 已实现 Session + CSRF 获取 30 秒一次性 ticket、`mvws.v1` 子协议、Origin 校验、
+- 服务端已实现 Session + CSRF 获取 30 秒一次性 ticket、`mvws.v1` 子协议、Origin 校验、
   room/game 绑定、`server.ready`、`game.subscribe -> game.snapshot`、
   `room.subscribe -> room.snapshot`、`room_chat.subscribe -> room_chat.snapshot`、
   服务端 ping 心跳、读/写超时、慢消费者关闭和
@@ -1743,11 +1743,11 @@ R4B-2 当前服务端边界：
   快照仍为补偿来源。StartCoordinator 在 Game Runtime 事务内直接写入的 room
   事件暂不经该 publisher 发布。Game Runtime 的 viewer-directed outbox fanout
   仍是 game 持续推送来源。
-- 尚未实现 `resync.request` / `heartbeat.ping` 控制消息、Session 撤销广播
-  和浏览器 reducer。
+- RoomPage 已实现 room / room_chat reducer；GamePage game reducer、
+  `resync.request` / `heartbeat.ping` 控制消息和 Session 撤销广播仍未实现。
 - WebSocket 快照必须由权威 Runtime 重建；Redis 不是快照或权威状态源。客户端
   仍需以 MySQL/REST 投影为补偿依据。
-- 本节实现边界不改变已冻结契约；GATE-WS 不因 R4B-2 / R4B-3 通过。
+- 本节实现边界不改变已冻结契约；GATE-WS 不因 R4B-2 / R4B-3 / R4 Web 通过。
 
 ### 8.2 统一消息信封
 
@@ -1819,8 +1819,9 @@ R4B-2 当前服务端边界：
 ```
 
 服务端再次校验成员；R4B-2 实现返回按 viewer 重建的 `room.snapshot`；订阅后的已发布 envelope
-由授权 registry + Redis bridge 转发。Room Runtime publisher 仍待 R4B-3。`room_id` 与 ticket claims
-不一致时返回 `server.error` 并关闭连接。
+由授权 registry + Redis bridge 转发；RoomPage 已实现该订阅、快照写入
+React Query、事件触发 REST invalidation 和 WS-open 停用轮询。`room_id` 与
+ticket claims 不一致时返回 `server.error` 并关闭连接。
 
 #### 8.3.2 `room_chat.subscribe`
 
@@ -1840,7 +1841,8 @@ R4B-2 当前服务端边界：
 R4B-2 实现返回按 `chat_seq` 边界重建的 `room_chat.snapshot`：消息按
 `chat_seq` 升序排列，`seq` 字段为当前最大 `chat_seq`，`has_more` 表示
 快照被截断、需继续通过 REST 游标补齐。持续 `room.message_received`
-由已发布 envelope 经授权 bridge 转发；Room Runtime publisher 仍待 R4B-3。
+由已发布 envelope 经授权 bridge 转发；RoomPage 已接入聊天快照、
+`room.message_received` REST invalidation 与 WS-open 停用轮询。
 
 #### 8.3.3 `game.subscribe`
 
