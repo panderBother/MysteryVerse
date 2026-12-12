@@ -8,6 +8,26 @@ import (
 	"github.com/mysteryverse/mysteryverse/backend/internal/storage"
 )
 
+// RoomEventView is the committed, room-visible projection used by both the
+// Room Runtime and Game Runtime room state transitions.
+type RoomEventView struct {
+	EventID       string          `json:"event_id"`
+	EventType     string          `json:"event_type"`
+	Stream        string          `json:"stream"`
+	StreamID      string          `json:"stream_id"`
+	Seq           uint64          `json:"seq"`
+	SchemaVersion int             `json:"schema_version"`
+	ActorType     *string         `json:"actor_type"`
+	ActorID       *string         `json:"actor_id"`
+	Timestamp     time.Time       `json:"timestamp"`
+	Payload       json.RawMessage `json:"payload"`
+}
+
+// RoomEventPublisher sends one committed room event to the non-authoritative
+// realtime fanout. Delivery is best-effort and at-least-once.
+type RoomEventPublisher interface {
+	PublishRoomEvent(ctx context.Context, event RoomEventView) error
+}
 type RoomStartMember struct {
 	RoomMemberID string
 	UserID       string
@@ -52,7 +72,7 @@ type RoomStartPort interface {
 		gameID string,
 		expectedRoomEventSeq uint64,
 		now time.Time,
-	) error
+	) ([]RoomEventView, error)
 	IsHost(
 		ctx context.Context,
 		repo storage.Repository,
@@ -65,12 +85,12 @@ type RoomStartPort interface {
 		roomID string,
 		userID string,
 		now time.Time,
-	) (RoomGameLeaveResult, error)
+	) (RoomGameLeaveResult, []RoomEventView, error)
 	MarkResultReady(
 		ctx context.Context,
 		repo storage.Repository,
 		roomID string,
 		gameID string,
 		now time.Time,
-	) error
+	) ([]RoomEventView, error)
 }

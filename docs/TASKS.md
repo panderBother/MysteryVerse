@@ -726,6 +726,41 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
   - **剩余风险**：真实 Redis / MySQL 集成、多实例部署、StartCoordinator
     direct event fanout 与 Web reducer 缺失；GATE-WS 不通过。
 
+- `REALTIME-R4B-4`：StartCoordinator direct room event fanout。
+  - **状态**：`DONE`；仅覆盖 Game Runtime 内直接写入的 room 状态事件，
+    不宣称 GATE-WS 通过，`P1-GO-006` 继续保持 `DOING`。
+  - **Decision**：MySQL / Game Runtime 仍是唯一权威；room 事件先在事务内
+    写入 MySQL，提交后才经 Redis / WS best-effort at-least-once 扇出；
+    发布失败不回滚业务，REST / MySQL 仍是补偿来源；不修改 DQ / Proposed
+    ADR，不宣称 exactly-once。
+  - **实际变更**：`backend/internal/game/ports/room.go`、
+    `backend/internal/room/model.go`、`backend/internal/room/start.go`、
+    `backend/internal/game/runtime/service.go`、`control.go`、`actions.go`、
+    `outbox.go`、`service_integration_test.go`、`backend/cmd/api/main.go`、
+    `backend/cmd/worker/main.go`。
+  - **实现语义**：`MarkStarted` / `LeaveGame` / `MarkResultReady` 返回事务
+    内创建的 `RoomEventView`。`StartCoordinator.createRoomEvent` 统一写
+    DB 事件并构造投影。Game Runtime 在 Start、PlayerExit、tickGame 和
+    applyAction 的 `publishAfterCommit` 后调用 `publishRoomEvents`。覆盖
+    `room.game_started`、`room.member_left`、`room.host_transferred`、
+    `room.closed`、`room.result_ready`；重复结果进入按 `result_ready`
+    幂等返回空事件。API / Worker 复用同一个 `RoomFanoutAdapter`。
+  - **明确未实现**：Session 撤销广播、多实例 Realtime 验证、人为 seq gap
+    和完整权限补偿 R5 E2E 仍缺失；GATE-WS 不通过。
+  - **测试命令**：`go build ./...`、`go vet ./...`、
+    `go test ./... -count=1`、`scripts/database.ps1 check`、
+    `scripts/contracts.ps1 check`、Web lint/typecheck/Vitest/format/build、
+    三组 realtime + lifecycle Playwright。
+  - **测试结果**：Go build / vet / 全量 tests PASS；SQLC drift PASS；
+    Contracts check PASS（148 definitions、Python 11 passed、TS 28 passed）；
+    Web lint / typecheck / Vitest（14 files、80 tests）/ prettier / build
+    PASS；真实 MySQL `mysteryverse_e2e` + Redis 8.12.2 本地进程 + Go
+    API/Runtime + Vite 下 Playwright 3/3 PASS。集成测试覆盖
+    `room.game_started`、`room.result_ready` 和全部玩家离开时
+    `member_left / host_transferred / closed / result_ready`。
+  - **剩余风险**：多实例推送、Session 撤销广播、完整权限补偿和 R5
+    乱序/状态落后场景仍需后续验证；GATE-WS 不通过。
+
 - `REALTIME-R4-WEB`：Waiting Room 与 GamePage 浏览器快照 + 增量同步。
   - **状态**：`PARTIAL`；RoomPage room / room_chat 和 GamePage `game.subscribe`
     快照 + 增量均已实现，并通过真实 MySQL/Redis/API/Runtime/Vite Playwright。
@@ -750,8 +785,8 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     封顶退避重连。Room/Game 检测 seq gap 后发送 `resync.request`，服务端返回
     授权快照，客户端重置 cursor 并替换投影；请求失败才断线重连。player-scope
     私有事件只发送给行动者，非行动者继续以 REST invalidation / refresh 补偿。
-  - **明确未实现**：Session 撤销广播、StartCoordinator
-    direct room event fanout、多实例验证和乱序/状态落后完整 R5 E2E。
+  - **明确未实现**：Session 撤销广播、多实例验证和乱序/状态落后完整
+    R5 E2E；StartCoordinator direct room event fanout 已由 R4B-4 完成。
   - **测试命令**：`npm --workspace @mysteryverse/web run lint / typecheck /
     format:check / test:run / build`、`go vet ./...`、`go build ./...`、
     `go test ./... -count=1`、`npx playwright test
@@ -762,9 +797,8 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     7.2.7 + Go API/Runtime + Vite 环境下三组 Playwright 回归 PASS。R5 前置
     `heartbeat.ping` 与显式 `resync.request` 的 Go 单测和 Web Vitest 已通过；
     Playwright 未人为制造 seq gap。
-  - **剩余风险**：多实例推送、Session 撤销广播、StartCoordinator direct room
-    event fanout、完整权限补偿和 R5 乱序/状态落后场景仍需后续验证；GATE-WS
-    不通过。
+  - **剩余风险**：多实例推送、Session 撤销广播、完整权限补偿和 R5
+    乱序/状态落后场景仍需后续验证；GATE-WS 不通过。
 
 - `PLAY-008`：两浏览器完整 Playwright 闭环。
   - **状态**：`DONE`；真实 MySQL/API/浏览器闭环已验证，Docker/Compose 仍不在本轮范围。
@@ -1354,11 +1388,13 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **验收标准**：GATE-WS 的鉴权部分通过，客户端只收到已授权频道。
 - **Definition of Done**：全局 DoD + WS 安全与协议测试通过。
 - **并行执行条件**：可与 P1-GO-008 并行，广播依赖后者。
-- **当前进展（2026-12-11 Realtime R4A）**：R11 ticket、Session/CSRF、房间成员
-  与 game 绑定校验、30 秒单次 ticket、`mvws.v1` Origin/子协议握手、
-  `server.ready`、`game.subscribe -> game.snapshot` 和 close code 已实现；
-  GATE-WS 不通过。仍缺 room/room_chat 订阅广播、连接注册表、心跳、
-  慢消费者背压、重连 E2E 和生产 Redis / 多实例验证。
+- **当前进展（2026-12-12 Realtime R4/R4B-4）**：R11 ticket、Session/CSRF、
+  `mvws.v1` Origin/子协议握手、`server.ready`、game/room/room_chat 订阅
+  快照、授权连接注册表、Redis push bridge、心跳、慢消费者背压、显式
+  `resync.request`、Room Runtime 与 StartCoordinator direct room event
+  fanout、Room/Game Web reducer 和真实单实例 Playwright 重连回归已实现。
+  GATE-WS 不通过。仍缺 Session 撤销广播、多实例部署、人为 seq gap、完整
+  权限补偿 E2E 和生产 Redis / 多实例验证。
 
 ### P1-GO-007：实现 Transactional Outbox Worker 与幂等消费者
 

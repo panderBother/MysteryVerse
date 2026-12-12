@@ -6,10 +6,10 @@
 > 边界：DQ-22、DQ-20、ADR-001/007/008 与 AI DM 仍为 Proposed / 未批准门禁；
 > Realtime R1/R2/R3/R3b/R4A/R4B-1/R4B-2/R4B-3 已完成协议冻结、Go commit 后
 > outbox fanout、ticket + `mvws.v1` 握手、game/room/room_chat 订阅快照、
-> 心跳/背压、授权连接注册表、Redis push bridge 和 Room Runtime
-> room/room_chat 提交后 fanout；RoomPage room/room_chat 与 GamePage game Web
-> reducer 已接入，真实 MySQL/Redis/API/GamePage 重连 E2E 已验证；R5 多实例、
-> 控制消息和完整权限补偿仍待后续，GATE-WS 不通过。
+> 心跳/背压、授权连接注册表、Redis push bridge、Room Runtime 与
+> StartCoordinator direct room event fanout；RoomPage room/room_chat 与
+> GamePage game Web reducer 已接入，真实 MySQL/Redis/API/GamePage 重连 E2E
+> 已验证；R5 多实例、Session 撤销和完整权限补偿仍待后续，GATE-WS 不通过。
 
 ## 1. 状态定义
 
@@ -140,12 +140,11 @@
 1. 游戏历史基础查询与页面已实现；真实 MySQL/API/Browser E2E 尚未验证。
 2. Rematch 的真实 MySQL/API/Browser E2E 尚未验证。
 3. WebSocket Envelope、事件/状态版本、pause/resume 和 room_chat 契约已由 REALTIME-R2 冻结。
-4. R4A/R4B-1/R4B-2/R4B-3 已实现 game/room/room_chat 订阅快照的 WS server、
-   心跳背压、授权连接注册表、Redis push bridge 和 Room Runtime 提交后
-   room/room_chat fanout；RoomPage 已接入 room/room_chat 快照 + 增量并保留
-   REST fallback。
-   StartCoordinator direct events fanout、HTTP 控制命令、GamePage game
-   stream、真实 Redis/API 重连 E2E 尚未实现，GATE-WS 不通过。
+4. R4A/R4B-1/R4B-2/R4B-3/R4B-4 已实现 game/room/room_chat 订阅快照的 WS
+   server、心跳背压、授权连接注册表、Redis push bridge、Room Runtime 与
+   StartCoordinator direct room event fanout；RoomPage / GamePage 已接入
+   快照 + 增量并保留 REST fallback，真实单实例重连 E2E 已通过。
+   Session 撤销广播、多实例验证和完整权限补偿 E2E 尚未完成，GATE-WS 不通过。
 5. Docker Runtime/Compose 首次启动已按当前策略 DEFERRED，不作为 Feature Complete
    的前置；真实 MySQL Integration 仍 `NOT VERIFIED`。
 6. 本机 MySQL 开发凭据不可用，Go API 与 Seed 都只能验证到清晰的连接失败点。
@@ -157,7 +156,7 @@
 | 1. 启动链路 | Web/API/MySQL/Redis 可本地启动 | PARTIAL | Docker 一键启动、Migration、Health 全通过 |
 | 2. 用户与房间 | 注册到等待房完整可用 | PARTIAL | 两浏览器加入/聊天/准备/开局通过 |
 | 3. 核心游戏 | 角色、阶段、行动、投票、结算 | PARTIAL | 一局最小剧本全流程通过 |
-| 4. 实时交互 | WebSocket、重连、事件补偿 | OUTBOX FANOUT + R4A/R4B-1 SNAPSHOT/HEARTBEAT + R4B-2 REGISTRY/PUSH BRIDGE + R4B-3 ROOM/CHAT FANOUT + R4-WEB ROOM REDUCER DONE；GAME PAGE / PLAYWRIGHT RECONNECT PENDING | R4 Integration / R5 实现与 GATE-WS 验收 |
+| 4. 实时交互 | WebSocket、重连、事件补偿 | OUTBOX FANOUT + R4A/R4B-1 SNAPSHOT/HEARTBEAT + R4B-2 REGISTRY/PUSH BRIDGE + R4B-3 ROOM/CHAT FANOUT + R4B-4 DIRECT ROOM EVENT FANOUT + R4-WEB ROOM/GAME REDUCER DONE；R5 FULL COMPENSATION PENDING | R4 Integration / R5 实现与 GATE-WS 验收 |
 | 5. 前端体验 | 完整玩家界面 | PARTIAL | 登录到结算全部真实 API 驱动 |
 | 6. 预置流程 | 非 AI 可玩剧本 | IMPLEMENTED / UNIT-TESTED；DB NOT VERIFIED | 可重复 Seed 与游戏启动验证 |
 | 7. 集成测试 | 多玩家完整闭环 | DONE（PLAY-008） | Playwright 双上下文 + 真实 MySQL/API/Web |
@@ -234,7 +233,7 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 | Search 自动推进 | VERIFIED / TESTED | B 搜查后所有玩家配额耗尽，Go Runtime 自动进入 vote |
 | 非法行动保护 | VERIFIED / TESTED | Search 阶段非法 vote 被拒绝且 state_version 不变 |
 | 结算 / History / Rematch | VERIFIED / TESTED | 双浏览器完整 lifecycle E2E 继续通过 |
-| Realtime 协议 | CONTRACT FROZEN / GO COMMIT-OUTBOX + R4B-3 FANOUT + R4-WEB ROOM/GAME SYNC | ADR-002/004/005/006 Accepted；Redis adapter、snapshot primitive、viewer fanout、outbox 补偿、三流订阅快照、registry + Redis push bridge、room/room_chat 提交后 fanout、RoomPage room/room_chat 与 GamePage game reducer 已测试；真实单实例 room/game 重连 E2E 通过 |
+| Realtime 协议 | CONTRACT FROZEN / GO COMMIT-OUTBOX + R4B-3/R4B-4 FANOUT + R4-WEB ROOM/GAME SYNC | ADR-002/004/005/006 Accepted；Redis adapter、snapshot primitive、viewer fanout、outbox 补偿、三流订阅快照、registry + Redis push bridge、Room Runtime 与 StartCoordinator direct room event fanout、RoomPage room/room_chat 与 GamePage game reducer 已测试；真实单实例 room/game 重连 E2E 通过 |
 
 ### 18.2 实现边界
 
@@ -242,10 +241,11 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
   seed 计数，避免覆盖已有数据。既有旧库需清理 Demo 行后重播 Seed。
 - Go Runtime 仍是唯一游戏状态权威来源；前端没有新增第二状态管理。
 - Search phase 自动推进仍由 `allSearchQuotasExhausted` 判断，不使用前端推进。
-- R4B-1/R4B-2/R4B-3 已实现 WS 三流订阅快照、授权 registry、Redis push
-  bridge 和 Room Runtime 提交后 room/room_chat fanout；StartCoordinator
-  direct room events 暂不发布。RoomPage 已接 room/room_chat 快照 + 增量，
-  REST 仍是权威查询来源，WS open 停用轮询、closed/retrying 恢复轮询。
+- R4B-1/R4B-2/R4B-3/R4B-4 已实现 WS 三流订阅快照、授权 registry、Redis push
+  bridge、Room Runtime 提交后 room/room_chat fanout，以及 Game Runtime 内
+  StartCoordinator 直接写入 room 事件的提交后 fanout。RoomPage 已接
+  room/room_chat 快照 + 增量，REST 仍是权威查询来源，WS open 停用轮询、
+  closed/retrying 恢复轮询。
   GamePage 已接 `game.subscribe` 快照 + 增量，WS open 停用 projection/clues/
   votes 轮询，closed/retrying 恢复 REST；未新增 SSE 或第二套状态管理。
 - Docker/Compose 与生产环境继续 `NOT VERIFIED`。
@@ -370,8 +370,9 @@ R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链�
   完整权限补偿仍 `NOT VERIFIED`。
 - 真实 Redis / Go API / Vite / Playwright 加入与断线重连已 VERIFIED；乱序补偿、
   多实例和完整权限补偿 E2E 仍 `NOT VERIFIED`。
-- `heartbeat.ping` 与显式 `resync.request` 已在服务端和客户端打通；Session
-  撤销广播和 StartCoordinator direct room event fanout 仍缺失。
+- `heartbeat.ping` 与显式 `resync.request` 已在服务端和客户端打通；
+  StartCoordinator direct room event fanout 已由 R4B-4 完成；Session 撤销
+  广播仍缺失。
 - REST 仍保持权威投影；浏览器不信任 Redis 频道名，不宣称 exactly-once。
 
 ---
@@ -394,7 +395,8 @@ R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链�
 - 显式 `heartbeat.ping` 已由 GamePage 每 20 秒发送并由服务端返回
   `heartbeat.pong`；显式 `resync.request` 已接入 Room/Game 同步，服务端返回
   授权快照，客户端重置 cursor 后替换投影。
-- 多实例 Realtime、Session 撤销广播、StartCoordinator direct room event
-  fanout、完整权限补偿矩阵仍为 `NOT VERIFIED`。
+- 多实例 Realtime、Session 撤销广播、完整权限补偿矩阵和人为 seq gap
+  场景仍为 `NOT VERIFIED`；StartCoordinator direct room event fanout 已
+  由 R4B-4 完成。
 - REST / Go Runtime 仍是权威状态源；WS 只是缓存加速和增量通知，客户端不信任
   Redis 频道名，不宣称 exactly-once；GATE-WS 不通过。

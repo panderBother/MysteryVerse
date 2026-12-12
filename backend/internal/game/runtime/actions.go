@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/mysteryverse/mysteryverse/backend/internal/game/domain"
+	"github.com/mysteryverse/mysteryverse/backend/internal/game/ports"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/apperror"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/database"
 	"github.com/mysteryverse/mysteryverse/backend/internal/storage"
@@ -106,6 +107,7 @@ func (s *Service) applyAction(
 	}
 
 	var result ActionResult
+	var pendingRoomEvents []ports.RoomEventView
 	err := s.repo.WithTransaction(ctx, func(ctx context.Context, tx storage.Repository) error {
 		session, err := tx.GetGameSessionForUpdate(ctx, gameID)
 		if err != nil {
@@ -328,9 +330,11 @@ func (s *Service) applyAction(
 			}); err != nil {
 				return mapGameStorageError(err)
 			}
-			if err := s.roomPort.MarkResultReady(ctx, tx, session.RoomID, gameID, now); err != nil {
+			roomEvents, err := s.roomPort.MarkResultReady(ctx, tx, session.RoomID, gameID, now)
+			if err != nil {
 				return err
 			}
+			pendingRoomEvents = append(pendingRoomEvents, roomEvents...)
 		} else if decision.State.PhaseDeadlineAt != nil &&
 			decision.State.PhaseKey != state.PhaseKey {
 			if err := s.createTimer(
@@ -377,6 +381,7 @@ func (s *Service) applyAction(
 		return ActionResult{}, err
 	}
 	s.publishAfterCommit(ctx, gameID)
+	s.publishRoomEvents(ctx, pendingRoomEvents...)
 	return result, nil
 }
 

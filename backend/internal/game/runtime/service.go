@@ -21,14 +21,15 @@ import (
 )
 
 type Service struct {
-	repo      storage.Repository
-	roomPort  ports.RoomStartPort
-	compiler  *compile.Compiler
-	loader    *scriptservice.Loader
-	cipher    *secret.Cipher
-	ids       id.Generator
-	now       func() time.Time
-	publisher RealtimePublisher
+	repo               storage.Repository
+	roomPort           ports.RoomStartPort
+	compiler           *compile.Compiler
+	loader             *scriptservice.Loader
+	cipher             *secret.Cipher
+	ids                id.Generator
+	now                func() time.Time
+	publisher          RealtimePublisher
+	roomEventPublisher ports.RoomEventPublisher
 }
 
 func NewService(
@@ -45,6 +46,10 @@ func NewService(
 		ids:      id.ULIDGenerator{},
 		now:      time.Now,
 	}
+}
+
+func (s *Service) SetRoomEventPublisher(publisher ports.RoomEventPublisher) {
+	s.roomEventPublisher = publisher
 }
 
 func (s *Service) Start(
@@ -79,6 +84,7 @@ func (s *Service) Start(
 	}
 
 	var result StartResult
+	var pendingRoomEvents []ports.RoomEventView
 	err = s.repo.WithTransaction(ctx, func(ctx context.Context, tx storage.Repository) error {
 		startAt := s.now().UTC()
 		snapshot, err := s.roomPort.LockForStart(
@@ -335,16 +341,18 @@ func (s *Service) Start(
 				return err
 			}
 		}
-		if err := s.roomPort.MarkStarted(
+		roomEvents, err := s.roomPort.MarkStarted(
 			ctx,
 			tx,
 			roomID,
 			gameID,
 			input.ExpectedRoomEventSeq,
 			startAt,
-		); err != nil {
+		)
+		if err != nil {
 			return err
 		}
+		pendingRoomEvents = append(pendingRoomEvents, roomEvents...)
 
 		result = StartResult{
 			GameID:        gameID,
@@ -360,6 +368,7 @@ func (s *Service) Start(
 		return StartResult{}, err
 	}
 	s.publishAfterCommit(ctx, result.GameID)
+	s.publishRoomEvents(ctx, pendingRoomEvents...)
 	return result, nil
 }
 

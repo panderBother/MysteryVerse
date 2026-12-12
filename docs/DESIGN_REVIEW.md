@@ -1953,9 +1953,7 @@ GamePage 已接入“先快照、后增量、REST 权威补偿”：
 
 本轮不新增第二套状态源，不改写 REST DTO 权威语义，不宣称 exactly-once。
 显式 `heartbeat.ping` 与 `resync.request` 已由客户端和服务端打通；服务端只
-响应 ticket claims 与 active 订阅匹配的授权快照。Session 撤销广播、
-StartCoordinator direct room event fanout、多实例部署和完整权限补偿 E2E
-仍缺失；真实浏览器 E2E 尚未人为制造 seq gap。
+响应 ticket claims 与 active 订阅匹配的授权快照。
 
 ### 28.3 门禁与风险
 
@@ -1963,7 +1961,45 @@ StartCoordinator direct room event fanout、多实例部署和完整权限补偿
 | --- | --- |
 | ADR-002 / 004 / 005 / 006 | 保持 Accepted，本轮未修改语义 |
 | DQ / Proposed ADR | 保持不变 |
-| GATE-WS | 不通过：缺 Session 撤销、多实例验证、direct room fanout 和完整 R5 E2E |
+| GATE-WS | 不通过：缺 Session 撤销、多实例验证和完整 R5 E2E |
 | GATE-GAMESTATE | 不通过：未改变权威状态语义 |
 | Exactly-once | 不宣称；客户端按 `event_id` 去重并用 REST / 快照补偿 |
+| 生产 Realtime | NOT VERIFIED：真实服务为本地手工集成，非生产部署或多实例 |
+
+---
+
+## 29. Realtime R4B-4 Direct Room Event Fanout 边界审查
+
+### 29.1 实现结论
+
+`StartCoordinator` 在 Game Runtime 事务内写入的 room 状态事件已接入提交后
+fanout：
+
+- `MarkStarted`、`LeaveGame` 和 `MarkResultReady` 返回事务内创建的
+  `RoomEventView`；事件先落 MySQL，事务提交前不发布。
+- Game Runtime `Start`、`PlayerExit`、`tickGame` 和 `applyAction` 在事务
+  成功后调用 `publishRoomEvents`，复用既有 `RoomFanoutAdapter`。
+- 当前覆盖 `room.game_started`、`room.member_left`、
+  `room.host_transferred`、`room.closed` 和 `room.result_ready`。
+- 已结算房间的 `MarkResultReady` 按 `result_ready` 幂等返回空事件，不重复
+  发布。API 与 Worker 复用同一 fanout adapter。
+- Go 集成测试覆盖开局、正常结算与全部玩家离开异常结算；真实 MySQL /
+  Redis / Go API / Runtime / Vite 三组 Playwright 回归通过。
+
+### 29.2 明确边界
+
+fanout 是提交后的 best-effort at-least-once 通知；Redis / WS 不可用或发布
+失败时不回滚 MySQL / Game Runtime。REST / MySQL 仍是权威查询与补偿来源，
+浏览器仍按 `event_id` 去重并通过快照 / REST 补偿。本轮不修改 WS 协议、
+数据库 schema、DQ 或 ADR 决策，不宣称 exactly-once，也不宣称 GATE-WS 通过。
+
+### 29.3 门禁与风险
+
+| 项目 | 结论 |
+| --- | --- |
+| ADR-002 / 004 / 005 / 006 | 保持 Accepted，本轮未修改语义 |
+| DQ / Proposed ADR | 保持不变 |
+| GATE-WS | 不通过：缺 Session 撤销广播、多实例验证和完整 R5 E2E |
+| GATE-GAMESTATE | 不通过：未改变权威状态语义 |
+| Exactly-once | 不宣称；WS 只为非权威补偿通道 |
 | 生产 Realtime | NOT VERIFIED：真实服务为本地手工集成，非生产部署或多实例 |

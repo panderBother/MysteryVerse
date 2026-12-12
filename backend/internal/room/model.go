@@ -1,8 +1,9 @@
 package room
 
 import (
-	"encoding/json"
 	"time"
+
+	"github.com/mysteryverse/mysteryverse/backend/internal/game/ports"
 )
 
 type Capacity struct {
@@ -201,15 +202,4 @@ type PublicRoomCard struct {
 	Status         string `json:"status"`
 }
 
-type RoomEventView struct {
-	EventID       string          `json:"event_id"`
-	EventType     string          `json:"event_type"`
-	Stream        string          `json:"stream"`
-	StreamID      string          `json:"stream_id"`
-	Seq           uint64          `json:"seq"`
-	SchemaVersion int             `json:"schema_version"`
-	ActorType     *string         `json:"actor_type"`
-	ActorID       *string         `json:"actor_id"`
-	Timestamp     time.Time       `json:"timestamp"`
-	Payload       json.RawMessage `json:"payload"`
-}
+type RoomEventView = ports.RoomEventView

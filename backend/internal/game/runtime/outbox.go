@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/mysteryverse/mysteryverse/backend/internal/game/ports"
 	"github.com/mysteryverse/mysteryverse/backend/internal/storage"
 	"github.com/mysteryverse/mysteryverse/backend/internal/storage/sqlc"
 )
@@ -167,4 +168,15 @@ func (s *Service) failOutboxEvent(ctx context.Context, id string) error {
 // non-authoritative; failed work remains in the MySQL outbox for the worker.
 func (s *Service) publishAfterCommit(ctx context.Context, gameID string) {
 	_ = s.DispatchGameOutbox(ctx, gameID)
+}
+
+// publishRoomEvents sends committed room events produced by the Game Runtime
+// room state transitions. Fanout is best-effort; REST remains compensation.
+func (s *Service) publishRoomEvents(ctx context.Context, events ...ports.RoomEventView) {
+	if s == nil || s.roomEventPublisher == nil {
+		return
+	}
+	for _, event := range events {
+		_ = s.roomEventPublisher.PublishRoomEvent(ctx, event)
+	}
 }

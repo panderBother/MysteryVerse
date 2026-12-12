@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mysteryverse/mysteryverse/backend/internal/game/domain"
+	"github.com/mysteryverse/mysteryverse/backend/internal/game/ports"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/apperror"
 	"github.com/mysteryverse/mysteryverse/backend/internal/storage"
 	"github.com/mysteryverse/mysteryverse/backend/internal/storage/sqlc"
@@ -346,6 +347,7 @@ func (s *Service) PlayerExit(
 		return LeaveGameResult{}, validationError("Idempotency-Key is required")
 	}
 	var result LeaveGameResult
+	var pendingRoomEvents []ports.RoomEventView
 	err := s.repo.WithTransaction(ctx, func(ctx context.Context, tx storage.Repository) error {
 		session, err := tx.GetGameSessionForUpdate(ctx, gameID)
 		if err != nil {
@@ -373,10 +375,11 @@ func (s *Service) PlayerExit(
 			}
 			return nil
 		}
-		roomLeave, err := s.roomPort.LeaveGame(ctx, tx, session.RoomID, actorUserID, s.now().UTC())
+		roomLeave, roomEvents, err := s.roomPort.LeaveGame(ctx, tx, session.RoomID, actorUserID, s.now().UTC())
 		if err != nil {
 			return err
 		}
+		pendingRoomEvents = append(pendingRoomEvents, roomEvents...)
 		if _, err := tx.GetGameStateForUpdate(ctx, gameID); err != nil {
 			return mapGameStorageError(err)
 		}
@@ -486,9 +489,11 @@ func (s *Service) PlayerExit(
 			}, now); err != nil {
 				return err
 			}
-			if err := s.roomPort.MarkResultReady(ctx, tx, session.RoomID, gameID, now); err != nil {
+			roomEvents, err := s.roomPort.MarkResultReady(ctx, tx, session.RoomID, gameID, now)
+			if err != nil {
 				return err
 			}
+			pendingRoomEvents = append(pendingRoomEvents, roomEvents...)
 		}
 		roomStatus := roomLeave.RoomStatus
 		if active == 0 {
@@ -508,6 +513,7 @@ func (s *Service) PlayerExit(
 		return LeaveGameResult{}, err
 	}
 	s.publishAfterCommit(ctx, gameID)
+	s.publishRoomEvents(ctx, pendingRoomEvents...)
 	return result, nil
 }
 
@@ -530,6 +536,7 @@ func (s *Service) ExpireRunningGames(ctx context.Context) (int, error) {
 }
 
 func (s *Service) tickGame(ctx context.Context, gameID string) error {
+	var pendingRoomEvents []ports.RoomEventView
 	err := s.repo.WithTransaction(ctx, func(ctx context.Context, tx storage.Repository) error {
 		session, err := tx.GetGameSessionForUpdate(ctx, gameID)
 		if err != nil {
@@ -634,9 +641,11 @@ func (s *Service) tickGame(ctx context.Context, gameID string) error {
 			}); err != nil {
 				return mapGameStorageError(err)
 			}
-			if err := s.roomPort.MarkResultReady(ctx, tx, session.RoomID, gameID, now); err != nil {
+			roomEvents, err := s.roomPort.MarkResultReady(ctx, tx, session.RoomID, gameID, now)
+			if err != nil {
 				return err
 			}
+			pendingRoomEvents = append(pendingRoomEvents, roomEvents...)
 		} else if decision.State.Status == domain.StatusAborted {
 			if err := s.createResult(ctx, tx, gameID, newVersion, seq, domain.EndResult{
 				ResultCode: decision.State.ResultCode,
@@ -645,9 +654,11 @@ func (s *Service) tickGame(ctx context.Context, gameID string) error {
 			}, now); err != nil {
 				return err
 			}
-			if err := s.roomPort.MarkResultReady(ctx, tx, session.RoomID, gameID, now); err != nil {
+			roomEvents, err := s.roomPort.MarkResultReady(ctx, tx, session.RoomID, gameID, now)
+			if err != nil {
 				return err
 			}
+			pendingRoomEvents = append(pendingRoomEvents, roomEvents...)
 		} else if decision.State.PhaseDeadlineAt != nil {
 			if err := s.createTimer(
 				ctx,
@@ -666,6 +677,7 @@ func (s *Service) tickGame(ctx context.Context, gameID string) error {
 		return err
 	}
 	s.publishAfterCommit(ctx, gameID)
+	s.publishRoomEvents(ctx, pendingRoomEvents...)
 	return nil
 }
 

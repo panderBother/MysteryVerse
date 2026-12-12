@@ -4,7 +4,7 @@
 > 状态：R1 DONE；R2 Contracts FROZEN；R3 Go Adapter DONE；R3b Go Runtime Outbox
 > Fanout DONE；R4A Ticket + `mvws.v1` Game Snapshot DONE；R4B-1 房间/聊天订阅快照 +
 > 心跳/背压 DONE；R4B-2 连接注册表 + Redis 订阅推送桥接 DONE；R4B-3 room / room_chat
-> publisher DONE；R4 Web Room Sync Integration DONE；R4 GamePage game stream DONE；R5 NOT STARTED
+> publisher DONE；R4B-4 direct room event fanout DONE；R4 Web Room Sync Integration DONE；R4 GamePage game stream DONE；R5 NOT STARTED
 > 边界：ADR-002/004/005/006 已按 Realtime R1 接受；R2 仅冻结契约，不实现
 > WebSocket。Memory、运营后台、PlayerContext 等仍 Proposed，不得冻结。
 
@@ -62,7 +62,7 @@
 | R3 | Go Runtime 增加 Redis Pub/Sub 或 Stream 发布适配和授权 Viewer 快照重建 | DONE：Go adapter + miniredis tests |
 | R3b | Game Runtime commit 后授权 Viewer fanout + MySQL outbox 补偿 | DONE：Go integration + miniredis viewer fanout |
 | R4A | Ticket / `mvws.v1` 握手授权 / `game.subscribe -> game.snapshot` | DONE：Go ticket + WebSocket tests；GATE-WS 不通过 |
-| R4B | 房间与聊天流、连接注册表、心跳、持续推送和背压 | PARTIAL：R4B-1 快照/心跳/背压 DONE；R4B-2 registry + Redis push bridge DONE；R4B-3 room/room_chat 提交后 fanout DONE；StartCoordinator direct events 待补；RoomPage 快照/增量 reducer PARTIAL |
+| R4B | 房间与聊天流、连接注册表、心跳、持续推送和背压 | PARTIAL：R4B-1 快照/心跳/背压 DONE；R4B-2 registry + Redis push bridge DONE；R4B-3 room/room_chat 提交后 fanout DONE；R4B-4 StartCoordinator direct room event fanout DONE；RoomPage 快照/增量 reducer PARTIAL |
 | R4 | Web 用“先快照、后增量”替换轮询，并保留 REST fallback | DONE：RoomPage room/room_chat 与 GamePage game 客户端/Vitest DONE；真实 MySQL/Redis/API/Playwright 加入、断线重连、GamePage 快照/增量/重连 E2E DONE；R5 仍单独验收 |
 | R5 | E2E 覆盖断线重连、乱序去重、状态落后补偿和权限投影 | 双 Browser Context + 真实 MySQL |
 | R6 | 等待房聊天单独按 ADR-006 接入，不与游戏事件流混用 | 独立 contract 和测试 |
@@ -116,7 +116,15 @@
   `SendMessage` 发布 `room.message_received`（replay 不重复发布）。
   `RoomFanoutAdapter` 将其映射为 frozen envelope 并发布到共享
   `mv:realtime:v1` 频道；发布失败不回滚业务，REST 事件仍为补偿来源。
-  StartCoordinator 在 Game Runtime 事务内直接写入的 room 事件暂不覆盖。
+  StartCoordinator direct room event fanout 已由 R4B-4 单独覆盖。
+- R4B-4：`StartCoordinator` 在 Game Runtime 事务内写入并提交的 room 事件
+  现在复用 `RoomFanoutAdapter` 提交后 best-effort 发布。`RoomStartPort`
+  返回已提交的 `RoomEventView`；Game Runtime 在 Start / PlayerExit / tick /
+  applyAction 事务成功后统一调用 `publishRoomEvents`。覆盖 `room.game_started`、
+  `room.member_left`、`room.host_transferred`、`room.closed` 和
+  `room.result_ready`。发布失败不回滚 MySQL / Game Runtime，REST / MySQL 仍
+  是权威查询与补偿来源。Go 集成测试覆盖开局、正常结算和全部玩家离开异常
+  结算事件；真实 MySQL/Redis/API 三组 Playwright 回归通过。
 - R4 Web：新增浏览器 `mvws.v1` ticket 客户端、room / room_chat 订阅、
   server-ready 同步、事件序号去重/缺口检测、重连退避和 REST invalidation。
   RoomPage 在 WS open 时停用原轮询；REST 仍为权威查询来源，WS 快照/事件只
@@ -144,5 +152,5 @@
 - R5 前置：显式 `resync.request` 已接入 Room/Game 同步。服务端校验 claims 与
   active 订阅后返回授权快照；客户端重置 cursor 后整体替换投影。Go 单测与
   Web Vitest 覆盖，真实浏览器 E2E 只做回归，不覆盖人为 seq gap。
-- 下一步：进入 R5，补多实例、StartCoordinator direct room event fanout、
-  Session 撤销和完整权限补偿 E2E；
+- 下一步：继续 R5，补多实例、Session 撤销广播、人为 seq gap 与完整权限
+  补偿 E2E；StartCoordinator direct room event fanout 已完成。

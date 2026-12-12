@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/mysteryverse/mysteryverse/backend/internal/game/ports"
 	gameruntime "github.com/mysteryverse/mysteryverse/backend/internal/game/runtime"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/apperror"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/config"
@@ -47,7 +48,9 @@ func TestGameEngineLifecycleRolesSearchPauseVoteAndSettlement(t *testing.T) {
 	}
 	gameService := gameruntime.NewService(repo, room.NewStartCoordinator(), cipher)
 	realtimePublisher := &recordingRealtimePublisher{}
+	roomEventPublisher := &recordingRoomEventPublisher{}
 	gameService.SetRealtimePublisher(realtimePublisher)
+	gameService.SetRoomEventPublisher(roomEventPublisher)
 
 	created, err := roomService.Create(ctx, hostID, room.CreateInput{
 		ScriptVersionID:  versionID,
@@ -117,6 +120,9 @@ func TestGameEngineLifecycleRolesSearchPauseVoteAndSettlement(t *testing.T) {
 	})
 	if started.StateVersion != 1 || started.GameEventSeq != 4 {
 		t.Fatalf("Start() = %#v", started)
+	}
+	if !roomEventPublisher.has("room.game_started") {
+		t.Fatal("Start() did not publish room.game_started")
 	}
 	replayedStart, err := gameService.Start(ctx, hostID, created.Room.ID, gameruntime.StartInput{
 		ExpectedRoomEventSeq: readyPlayer.RoomEventSeq,
@@ -395,6 +401,9 @@ func TestGameEngineLifecycleRolesSearchPauseVoteAndSettlement(t *testing.T) {
 	if len(result.RevealedRoles) != 2 {
 		t.Fatalf("revealed roles = %d", len(result.RevealedRoles))
 	}
+	if !roomEventPublisher.has("room.result_ready") {
+		t.Fatal("Settlement did not publish room.result_ready")
+	}
 
 	rematchKey := gameKey()
 	rematchService := rematch.New(repo, roomService)
@@ -500,8 +509,8 @@ func TestGamePlayerExitAbortsWhenAllPlayersLeave(t *testing.T) {
 		t.Fatalf("secret.NewCipher() error = %v", err)
 	}
 	gameService := gameruntime.NewService(repo, room.NewStartCoordinator(), cipher)
-	realtimePublisher := &recordingRealtimePublisher{}
-	gameService.SetRealtimePublisher(realtimePublisher)
+	roomEventPublisher := &recordingRoomEventPublisher{}
+	gameService.SetRoomEventPublisher(roomEventPublisher)
 
 	roomResult, err := roomService.Create(ctx, hostID, room.CreateInput{
 		ScriptVersionID:  versionID,
@@ -578,6 +587,11 @@ func TestGamePlayerExitAbortsWhenAllPlayersLeave(t *testing.T) {
 	result, err := gameService.Result(ctx, playerID, started.GameID)
 	if err != nil || result.ResultCode != "aborted_player_exit" {
 		t.Fatalf("Result() = %#v, %v", result, err)
+	}
+	for _, eventType := range []string{"room.member_left", "room.host_transferred", "room.closed", "room.result_ready"} {
+		if !roomEventPublisher.has(eventType) {
+			t.Fatalf("PlayerExit did not publish %s", eventType)
+		}
 	}
 }
 
@@ -661,7 +675,9 @@ func seedMurderGame(
 	culpritCharacterID := gameID()
 	civilianCharacterID := gameID()
 	clueID := gameID()
+	secondClueID := gameID()
 	pointID := gameID()
+	secondPointID := gameID()
 
 	policy := map[string]any{
 		"schema_version": "1.0.0",
@@ -772,6 +788,15 @@ INSERT INTO script_clues (
 		t.Fatalf("seed clue: %v", err)
 	}
 	if _, err := db.SQL().Exec(`
+INSERT INTO script_clues (
+    id, script_version_id, clue_key, title, public_text, clue_type,
+    is_repeatable, max_discoveries, visibility_scope, sensitivity, sort_order
+) VALUES (?, ?, 'private_clue_2', 'Desk Clue', 'Only the finder can see this.',
+          'private', 0, 1, 'player', 2, 2)
+`, secondClueID, versionID); err != nil {
+		t.Fatalf("seed second clue: %v", err)
+	}
+	if _, err := db.SQL().Exec(`
 INSERT INTO script_search_points (
     id, script_version_id, point_key, phase_id, title, public_description,
     max_searches, conflict_policy, visibility_scope
@@ -780,11 +805,26 @@ INSERT INTO script_search_points (
 		t.Fatalf("seed search point: %v", err)
 	}
 	if _, err := db.SQL().Exec(`
+INSERT INTO script_search_points (
+    id, script_version_id, point_key, phase_id, title, public_description,
+    max_searches, conflict_policy, visibility_scope
+) VALUES (?, ?, 'point_2', ?, 'Desk', 'A cluttered writing desk.', 1, 'first_wins', 'room')
+`, secondPointID, versionID, searchPhaseID); err != nil {
+		t.Fatalf("seed second search point: %v", err)
+	}
+	if _, err := db.SQL().Exec(`
 INSERT INTO script_search_point_clues (
     script_version_id, search_point_id, clue_id, weight, is_default
 ) VALUES (?, ?, ?, 1, 1)
 `, versionID, pointID, clueID); err != nil {
 		t.Fatalf("seed search point clue: %v", err)
+	}
+	if _, err := db.SQL().Exec(`
+INSERT INTO script_search_point_clues (
+    script_version_id, search_point_id, clue_id, weight, is_default
+) VALUES (?, ?, ?, 1, 1)
+`, versionID, secondPointID, secondClueID); err != nil {
+		t.Fatalf("seed second search point clue: %v", err)
 	}
 	return ruleID, scriptID, versionID, []string{
 		readPhaseID,
@@ -808,6 +848,32 @@ func culpritPlayer(
 	}
 	t.Fatal("no culprit role assigned")
 	return ""
+}
+
+type recordingRoomEventPublisher struct {
+	mu     sync.Mutex
+	events []ports.RoomEventView
+}
+
+func (p *recordingRoomEventPublisher) PublishRoomEvent(
+	ctx context.Context,
+	event ports.RoomEventView,
+) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.events = append(p.events, event)
+	return nil
+}
+
+func (p *recordingRoomEventPublisher) has(eventType string) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, event := range p.events {
+		if event.EventType == eventType {
+			return true
+		}
+	}
+	return false
 }
 
 type recordingRealtimePublisher struct {

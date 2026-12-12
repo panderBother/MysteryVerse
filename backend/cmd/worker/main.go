@@ -61,8 +61,10 @@ func main() {
 	if redisErr == nil {
 		defer func() { _ = redisClient.Close() }()
 		redisFanout := realtime.NewRedisFanout(redisClient)
+		roomFanout := realtime.NewRoomFanoutAdapter(redisFanout)
 		gameService.SetRealtimePublisher(redisFanout)
-		roomService.SetFanoutPublisher(realtime.NewRoomFanoutAdapter(redisFanout))
+		gameService.SetRoomEventPublisher(roomFanout)
+		roomService.SetFanoutPublisher(roomFanout)
 		logger.Info("realtime redis outbox worker enabled")
 	} else {
 		logger.Warn("realtime redis unavailable; outbox remains pending", "error", redisErr)

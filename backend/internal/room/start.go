@@ -109,35 +109,34 @@ func (c *StartCoordinator) MarkStarted(
 	gameID string,
 	expectedRoomEventSeq uint64,
 	now time.Time,
-) error {
+) ([]ports.RoomEventView, error) {
 	roomRecord, err := repo.GetGameRoomForUpdate(ctx, roomID)
 	if err != nil {
-		return mapRoomStorageError(err)
+		return nil, mapRoomStorageError(err)
 	}
 	if roomRecord.Status != "waiting" {
-		return roomNotWaitingError()
+		return nil, roomNotWaitingError()
 	}
 	if roomRecord.CurrentEventSeq != expectedRoomEventSeq {
-		return versionConflictError()
+		return nil, versionConflictError()
 	}
 	seq := roomRecord.CurrentEventSeq + 1
-	payload, _ := json.Marshal(map[string]any{
-		"schema_version": "1.0.0",
-		"game_id":        gameID,
-	})
-	if err := repo.CreateRoomEvent(ctx, sqlc.CreateRoomEventParams{
-		ID:              c.ids.New(),
-		RoomID:          roomID,
-		Seq:             seq,
-		EventType:       "room.game_started",
-		ActorType:       sql.NullString{String: "user", Valid: true},
-		ActorID:         sql.NullString{String: roomRecord.HostUserID, Valid: true},
-		VisibilityScope: "room",
-		PayloadJson:     payload,
-		PayloadHash:     hashBytes(payload),
-		OccurredAt:      now,
-	}); err != nil {
-		return mapRoomStorageError(err)
+	event, err := c.createRoomEvent(
+		ctx,
+		repo,
+		roomID,
+		seq,
+		"room.game_started",
+		"user",
+		roomRecord.HostUserID,
+		map[string]any{
+			"schema_version": "1.0.0",
+			"game_id":        gameID,
+		},
+		now,
+	)
+	if err != nil {
+		return nil, err
 	}
 	if err := repo.UpdateGameRoomMutation(ctx, sqlc.UpdateGameRoomMutationParams{
 		Status:          "in_game",
@@ -146,9 +145,9 @@ func (c *StartCoordinator) MarkStarted(
 		ClosedAt:        roomRecord.ClosedAt,
 		ID:              roomID,
 	}); err != nil {
-		return mapRoomStorageError(err)
+		return nil, mapRoomStorageError(err)
 	}
-	return nil
+	return []ports.RoomEventView{event}, nil
 }
 
 func (c *StartCoordinator) IsHost(
@@ -170,56 +169,57 @@ func (c *StartCoordinator) LeaveGame(
 	roomID string,
 	userID string,
 	now time.Time,
-) (ports.RoomGameLeaveResult, error) {
+) (ports.RoomGameLeaveResult, []ports.RoomEventView, error) {
 	roomRecord, err := repo.GetGameRoomForUpdate(ctx, roomID)
 	if err != nil {
-		return ports.RoomGameLeaveResult{}, mapRoomStorageError(err)
+		return ports.RoomGameLeaveResult{}, nil, mapRoomStorageError(err)
 	}
 	switch roomRecord.Status {
 	case "in_game", "paused", "settling":
 	case "closed", "cancelled", "aborted":
-		return ports.RoomGameLeaveResult{}, roomClosedError()
+		return ports.RoomGameLeaveResult{}, nil, roomClosedError()
 	default:
-		return ports.RoomGameLeaveResult{}, roomNotWaitingError()
+		return ports.RoomGameLeaveResult{}, nil, roomNotWaitingError()
 	}
 	member, err := repo.GetActiveRoomMemberByUser(ctx, sqlc.GetActiveRoomMemberByUserParams{
 		RoomID: roomID,
 		UserID: sql.NullString{String: userID, Valid: true},
 	})
 	if err != nil {
-		return ports.RoomGameLeaveResult{}, notRoomMemberError()
+		return ports.RoomGameLeaveResult{}, nil, notRoomMemberError()
 	}
 	if err := repo.UpdateRoomMemberLeave(ctx, sqlc.UpdateRoomMemberLeaveParams{
 		LeftAt: sql.NullTime{Time: now, Valid: true},
 		ID:     member.ID,
 	}); err != nil {
-		return ports.RoomGameLeaveResult{}, mapRoomStorageError(err)
+		return ports.RoomGameLeaveResult{}, nil, mapRoomStorageError(err)
 	}
 
 	seq := roomRecord.CurrentEventSeq + 1
-	payload, _ := json.Marshal(map[string]any{
-		"schema_version": "1.0.0",
-		"member_id":      member.ID,
-		"reason":         "abandoned_game",
-	})
-	if err := repo.CreateRoomEvent(ctx, sqlc.CreateRoomEventParams{
-		ID:              c.ids.New(),
-		RoomID:          roomID,
-		Seq:             seq,
-		EventType:       "room.member_left",
-		ActorType:       sql.NullString{String: "user", Valid: true},
-		ActorID:         sql.NullString{String: userID, Valid: true},
-		VisibilityScope: "room",
-		PayloadJson:     payload,
-		PayloadHash:     hashBytes(payload),
-		OccurredAt:      now,
-	}); err != nil {
-		return ports.RoomGameLeaveResult{}, mapRoomStorageError(err)
+	events := make([]ports.RoomEventView, 0, 2)
+	leaveEvent, err := c.createRoomEvent(
+		ctx,
+		repo,
+		roomID,
+		seq,
+		"room.member_left",
+		"user",
+		userID,
+		map[string]any{
+			"schema_version": "1.0.0",
+			"member_id":      member.ID,
+			"reason":         "abandoned_game",
+		},
+		now,
+	)
+	if err != nil {
+		return ports.RoomGameLeaveResult{}, nil, err
 	}
+	events = append(events, leaveEvent)
 
 	members, err := repo.ListActiveRoomMembers(ctx, roomID)
 	if err != nil {
-		return ports.RoomGameLeaveResult{}, mapRoomStorageError(err)
+		return ports.RoomGameLeaveResult{}, nil, mapRoomStorageError(err)
 	}
 	result := ports.RoomGameLeaveResult{
 		WasHost:           roomRecord.HostUserID == userID,
@@ -233,59 +233,61 @@ func (c *StartCoordinator) LeaveGame(
 		roomStatus = "aborted"
 		closedAt = sql.NullTime{Time: now, Valid: true}
 		seq++
-		closePayload, _ := json.Marshal(map[string]any{
-			"schema_version": "1.0.0",
-			"reason":         "all_players_left",
-		})
-		if err := repo.CreateRoomEvent(ctx, sqlc.CreateRoomEventParams{
-			ID:              c.ids.New(),
-			RoomID:          roomID,
-			Seq:             seq,
-			EventType:       "room.closed",
-			ActorType:       sql.NullString{String: "system", Valid: true},
-			VisibilityScope: "room",
-			PayloadJson:     closePayload,
-			PayloadHash:     hashBytes(closePayload),
-			OccurredAt:      now,
-		}); err != nil {
-			return ports.RoomGameLeaveResult{}, mapRoomStorageError(err)
+		closeEvent, err := c.createRoomEvent(
+			ctx,
+			repo,
+			roomID,
+			seq,
+			"room.closed",
+			"system",
+			"",
+			map[string]any{
+				"schema_version": "1.0.0",
+				"reason":         "all_players_left",
+			},
+			now,
+		)
+		if err != nil {
+			return ports.RoomGameLeaveResult{}, nil, err
 		}
+		events = append(events, closeEvent)
 	} else if result.WasHost {
 		target := members[0]
 		if err := repo.UpdateRoomMemberRole(ctx, sqlc.UpdateRoomMemberRoleParams{
 			RoomRole: "host",
 			ID:       target.ID,
 		}); err != nil {
-			return ports.RoomGameLeaveResult{}, mapRoomStorageError(err)
+			return ports.RoomGameLeaveResult{}, nil, mapRoomStorageError(err)
 		}
 		if err := repo.UpdateGameRoomHost(ctx, sqlc.UpdateGameRoomHostParams{
 			HostUserID:   target.UserID.String,
 			ID:           roomID,
 			HostUserID_2: userID,
 		}); err != nil {
-			return ports.RoomGameLeaveResult{}, mapRoomStorageError(err)
+			return ports.RoomGameLeaveResult{}, nil, mapRoomStorageError(err)
 		}
 		newHostUserID := target.UserID.String
 		result.NewHostUserID = &newHostUserID
 		seq++
-		transferPayload, _ := json.Marshal(map[string]any{
-			"schema_version":   "1.0.0",
-			"new_host_user_id": target.UserID.String,
-			"reason":           "host_left_game",
-		})
-		if err := repo.CreateRoomEvent(ctx, sqlc.CreateRoomEventParams{
-			ID:              c.ids.New(),
-			RoomID:          roomID,
-			Seq:             seq,
-			EventType:       "room.host_transferred",
-			ActorType:       sql.NullString{String: "system", Valid: true},
-			VisibilityScope: "room",
-			PayloadJson:     transferPayload,
-			PayloadHash:     hashBytes(transferPayload),
-			OccurredAt:      now,
-		}); err != nil {
-			return ports.RoomGameLeaveResult{}, mapRoomStorageError(err)
+		transferEvent, err := c.createRoomEvent(
+			ctx,
+			repo,
+			roomID,
+			seq,
+			"room.host_transferred",
+			"system",
+			"",
+			map[string]any{
+				"schema_version":   "1.0.0",
+				"new_host_user_id": target.UserID.String,
+				"reason":           "host_left_game",
+			},
+			now,
+		)
+		if err != nil {
+			return ports.RoomGameLeaveResult{}, nil, err
 		}
+		events = append(events, transferEvent)
 	}
 	if err := repo.UpdateGameRoomMutation(ctx, sqlc.UpdateGameRoomMutationParams{
 		Status:          roomStatus,
@@ -294,11 +296,11 @@ func (c *StartCoordinator) LeaveGame(
 		ClosedAt:        closedAt,
 		ID:              roomID,
 	}); err != nil {
-		return ports.RoomGameLeaveResult{}, mapRoomStorageError(err)
+		return ports.RoomGameLeaveResult{}, nil, mapRoomStorageError(err)
 	}
 	result.RoomStatus = roomStatus
 	result.RoomEventSeq = seq
-	return result, nil
+	return result, events, nil
 }
 
 func (c *StartCoordinator) MarkResultReady(
@@ -307,37 +309,37 @@ func (c *StartCoordinator) MarkResultReady(
 	roomID string,
 	gameID string,
 	now time.Time,
-) error {
+) ([]ports.RoomEventView, error) {
 	roomRecord, err := repo.GetGameRoomForUpdate(ctx, roomID)
 	if err != nil {
-		return mapRoomStorageError(err)
+		return nil, mapRoomStorageError(err)
 	}
 	if roomRecord.Status == "result_ready" {
-		return nil
+		return nil, nil
 	}
 	if roomRecord.Status != "in_game" &&
 		roomRecord.Status != "paused" &&
 		roomRecord.Status != "settling" &&
 		roomRecord.Status != "aborted" {
-		return roomNotWaitingError()
+		return nil, roomNotWaitingError()
 	}
 	seq := roomRecord.CurrentEventSeq + 1
-	payload, _ := json.Marshal(map[string]any{
-		"schema_version": "1.0.0",
-		"game_id":        gameID,
-	})
-	if err := repo.CreateRoomEvent(ctx, sqlc.CreateRoomEventParams{
-		ID:              c.ids.New(),
-		RoomID:          roomID,
-		Seq:             seq,
-		EventType:       "room.result_ready",
-		ActorType:       sql.NullString{String: "system", Valid: true},
-		VisibilityScope: "room",
-		PayloadJson:     payload,
-		PayloadHash:     hashBytes(payload),
-		OccurredAt:      now,
-	}); err != nil {
-		return mapRoomStorageError(err)
+	event, err := c.createRoomEvent(
+		ctx,
+		repo,
+		roomID,
+		seq,
+		"room.result_ready",
+		"system",
+		"",
+		map[string]any{
+			"schema_version": "1.0.0",
+			"game_id":        gameID,
+		},
+		now,
+	)
+	if err != nil {
+		return nil, err
 	}
 	if err := repo.UpdateGameRoomMutation(ctx, sqlc.UpdateGameRoomMutationParams{
 		Status:          "result_ready",
@@ -346,7 +348,58 @@ func (c *StartCoordinator) MarkResultReady(
 		ClosedAt:        roomRecord.ClosedAt,
 		ID:              roomID,
 	}); err != nil {
-		return mapRoomStorageError(err)
+		return nil, mapRoomStorageError(err)
 	}
-	return nil
+	return []ports.RoomEventView{event}, nil
+}
+
+func (c *StartCoordinator) createRoomEvent(
+	ctx context.Context,
+	repo storage.Repository,
+	roomID string,
+	seq uint64,
+	eventType string,
+	actorType string,
+	actorID string,
+	payload map[string]any,
+	now time.Time,
+) (ports.RoomEventView, error) {
+	raw, _ := json.Marshal(payload)
+	eventID := c.ids.New()
+	if err := repo.CreateRoomEvent(ctx, sqlc.CreateRoomEventParams{
+		ID:              eventID,
+		RoomID:          roomID,
+		Seq:             seq,
+		EventType:       eventType,
+		ActorType:       sql.NullString{String: actorType, Valid: actorType != ""},
+		ActorID:         sql.NullString{String: actorID, Valid: actorID != ""},
+		VisibilityScope: "room",
+		PayloadJson:     raw,
+		PayloadHash:     hashBytes(raw),
+		OccurredAt:      now,
+	}); err != nil {
+		return ports.RoomEventView{}, mapRoomStorageError(err)
+	}
+	var actorTypePtr *string
+	var actorIDPtr *string
+	if actorType != "" {
+		value := actorType
+		actorTypePtr = &value
+	}
+	if actorID != "" {
+		value := actorID
+		actorIDPtr = &value
+	}
+	return ports.RoomEventView{
+		EventID:       eventID,
+		EventType:     eventType,
+		Stream:        "room",
+		StreamID:      roomID,
+		Seq:           seq,
+		SchemaVersion: 1,
+		ActorType:     actorTypePtr,
+		ActorID:       actorIDPtr,
+		Timestamp:     now,
+		Payload:       append(json.RawMessage(nil), raw...),
+	}, nil
 }
