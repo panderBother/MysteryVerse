@@ -2003,3 +2003,43 @@ fanout 是提交后的 best-effort at-least-once 通知；Redis / WS 不可用�
 | GATE-GAMESTATE | 不通过：未改变权威状态语义 |
 | Exactly-once | 不宣称；WS 只为非权威补偿通道 |
 | 生产 Realtime | NOT VERIFIED：真实服务为本地手工集成，非生产部署或多实例 |
+
+## 30. Realtime R5 Multi-Instance, Revocation and Permission Compensation Review
+
+### 30.1 实现结论
+
+R5 已在真实 MySQL、本机 Redis、Go API、两个 Realtime Runtime 进程、Vite 和
+双 Browser Context 中完成四项验证：
+
+- 多实例：A 的 ticket 改写到 Runtime `:8082`，B 经默认 Runtime `:8081` 加入；
+  A 通过共享 Redis 控制面收到 room 事件并渲染成员。
+- Session 撤销：MySQL Session 撤销成功后发布 `session.revoked`；同一用户的
+  本地连接被关闭，Web 客户端不再重连；其他用户连接不受影响。
+- 人为 seq gap：浏览器 wrapper 只在传输层将第一条 `room.member_joined`
+  的 `seq + 1`；客户端发送 `resync.request`，服务端重新按 Viewer 授权返回
+  快照并恢复投影。
+- 权限补偿：同一 room 事件对 A/B 可见；局外已登录用户取 ticket 返回 403；
+  A/B 各自的 `game.clue_found` 是不同 event，A 的私有线索只出现在 A 页面，
+  B 显式刷新后也无法看到。
+
+Go 单元/集成测试覆盖 control channel、Redis envelope、registry 撤销、
+PushBridge 授权闭合与双 Runtime 共享 miniredis；Identity integration 验证
+Logout 后 publisher 收到同一个 user ID。
+
+### 30.2 明确边界
+
+Redis / WebSocket fanout 仍是提交后的 best-effort at-least-once 补偿通道；
+MySQL / Go Game Runtime / REST Viewer 投影仍是唯一权威状态源。客户端按
+`event_id` 去重并用快照恢复，不双向合并本地旧投影。本轮不修改 DQ、ADR、
+Contracts 或数据库 Schema，不宣称 exactly-once。
+
+### 30.3 门禁与风险
+
+| 项目 | 结论 |
+| --- | --- |
+| ADR-002 / 004 / 005 / 006 | 保持 Accepted，本轮未修改语义 |
+| DQ / Proposed ADR | 保持不变 |
+| GATE-WS | 仍不通过；R5 本地验证完成，但完整门禁、生产 Redis/负载均衡与稳定性未验收 |
+| GATE-GAMESTATE | 不通过：未改变权威状态语义 |
+| Exactly-once | 不宣称；WS 只为非权威补偿通道 |
+| 生产 Realtime | NOT VERIFIED：多实例为本地双进程共享 Redis，非生产部署 |

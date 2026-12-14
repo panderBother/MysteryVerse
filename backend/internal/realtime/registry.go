@@ -18,9 +18,10 @@ type outboundWriter interface {
 // Subscription membership is always re-checked against ticket claims before
 // delivery; Redis channel names never grant authorization by themselves.
 type connectionState struct {
-	id     string
-	claims TicketClaims
-	writer outboundWriter
+	id      string
+	claims  TicketClaims
+	writer  outboundWriter
+	control bool
 
 	mu      sync.Mutex
 	closed  bool
@@ -78,6 +79,7 @@ func (r *ConnectionRegistry) Register(
 		id:      id,
 		claims:  claims,
 		writer:  writer,
+		control: true,
 		streams: map[contracts.WebSocketStream]string{},
 		queue:   make(chan contracts.WebSocketEnvelope, connectionQueueSize),
 	}
@@ -123,6 +125,30 @@ func (r *ConnectionRegistry) Enqueue(
 		}
 	}
 	return delivered
+}
+
+// RevokeUser closes every local connection owned by userID after delivering
+// the final system control envelope. It returns the channels held by those
+// connections so the bridge can release its subscriptions.
+func (r *ConnectionRegistry) RevokeUser(
+	userID string,
+	envelope contracts.WebSocketEnvelope,
+) (int, []string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	delivered := 0
+	channels := make([]string, 0)
+	for connectionID, state := range r.cons {
+		if state.claims.UserID != userID {
+			continue
+		}
+		if state.revoke(envelope) {
+			delivered++
+		}
+		channels = append(channels, state.channels()...)
+		delete(r.cons, connectionID)
+	}
+	return delivered, channels
 }
 
 // Subscribe records that the connection explicitly subscribed to a stream
@@ -200,7 +226,12 @@ func (c *connectionState) close() {
 func (c *connectionState) channels() []string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	result := make([]string, 0, len(c.streams))
+	result := make([]string, 0, len(c.streams)+1)
+	if c.control {
+		if channel, err := SystemControlChannel(c.claims.UserID); err == nil {
+			result = append(result, channel)
+		}
+	}
 	for stream, streamID := range c.streams {
 		switch stream {
 		case contracts.WebSocketStreamGame:
@@ -229,5 +260,38 @@ func (c *connectionState) pump() {
 			c.mu.Unlock()
 			return
 		}
+	}
+}
+
+// revoke sends the final control signal and closes the local connection.
+// If the writer cannot close the socket synchronously, the queued envelope is
+// still delivered and the pump exits; callers recover via snapshot + REST.
+func (c *connectionState) revoke(envelope contracts.WebSocketEnvelope) bool {
+	c.mu.Lock()
+	if c.closed {
+		c.mu.Unlock()
+		return false
+	}
+	closer, canClose := c.writer.(connectionCloser)
+	c.mu.Unlock()
+	if canClose {
+		c.mu.Lock()
+		c.closed = true
+		close(c.queue)
+		c.mu.Unlock()
+		_ = closer.CloseWith(envelope)
+		return true
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	select {
+	case c.queue <- envelope:
+		c.closed = true
+		close(c.queue)
+		return true
+	default:
+		c.closed = true
+		close(c.queue)
+		return false
 	}
 }

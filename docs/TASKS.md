@@ -762,10 +762,10 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     乱序/状态落后场景仍需后续验证；GATE-WS 不通过。
 
 - `REALTIME-R4-WEB`：Waiting Room 与 GamePage 浏览器快照 + 增量同步。
-  - **状态**：`PARTIAL`；RoomPage room / room_chat 和 GamePage `game.subscribe`
+  - **状态**：`DONE`；RoomPage room / room_chat 和 GamePage `game.subscribe`
     快照 + 增量均已实现，并通过真实 MySQL/Redis/API/Runtime/Vite Playwright。
-    显式 `resync.request` 已作为 R5 前置接入；多实例、Session 撤销和完整权限
-    补偿仍未完成；不宣称 GATE-WS 通过。
+    显式 `resync.request` 已由 Realtime R5 完成 E2E；Session 撤销、多实例和
+    权限补偿见下方 `REALTIME-R5`；不宣称 GATE-WS 通过。
   - **Decision**：Go Runtime / REST DTO 仍是权威投影；WebSocket 只提供授权
     快照和 at-least-once 增量，浏览器按 `event_id` 去重，检测 seq gap 后通过
     REST invalidation / 显式 `resync.request` 快照补偿。不创建第二套状态源，不使用 Redis 频道名
@@ -785,8 +785,8 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     封顶退避重连。Room/Game 检测 seq gap 后发送 `resync.request`，服务端返回
     授权快照，客户端重置 cursor 并替换投影；请求失败才断线重连。player-scope
     私有事件只发送给行动者，非行动者继续以 REST invalidation / refresh 补偿。
-  - **明确未实现**：Session 撤销广播、多实例验证和乱序/状态落后完整
-    R5 E2E；StartCoordinator direct room event fanout 已由 R4B-4 完成。
+  - **明确未实现**：R5 遗留已由 `REALTIME-R5` 完成；生产部署与 GATE-WS
+    仍未验收。StartCoordinator direct room event fanout 已由 R4B-4 完成。
   - **测试命令**：`npm --workspace @mysteryverse/web run lint / typecheck /
     format:check / test:run / build`、`go vet ./...`、`go build ./...`、
     `go test ./... -count=1`、`npx playwright test
@@ -797,8 +797,8 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     7.2.7 + Go API/Runtime + Vite 环境下三组 Playwright 回归 PASS。R5 前置
     `heartbeat.ping` 与显式 `resync.request` 的 Go 单测和 Web Vitest 已通过；
     Playwright 未人为制造 seq gap。
-  - **剩余风险**：多实例推送、Session 撤销广播、完整权限补偿和 R5
-    乱序/状态落后场景仍需后续验证；GATE-WS 不通过。
+  - **剩余风险**：R5 已完成本地多实例与补偿验证；生产 Redis / 负载均衡和
+    GATE-WS 仍未验收。
 
 - `PLAY-008`：两浏览器完整 Playwright 闭环。
   - **状态**：`DONE`；真实 MySQL/API/浏览器闭环已验证，Docker/Compose 仍不在本轮范围。
@@ -820,6 +820,50 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - P0-INF-001 及无 Proposed 语义的工程骨架。
 - P0-DB-001 的目录、lint、示例和代码生成工具链；不得冻结 Proposed Schema 内容。
 - 使用 ADR-003、ADR-009、ADR-010 已批准规范的 Schema、任务和测试准备。
+
+- `REALTIME-R5`：多实例、Session 撤销、人为 seq gap 与权限补偿矩阵。
+  - **状态**：`DONE`；本轮只补齐 R5 能力与验证，不宣称 GATE-WS 通过，
+    `P1-GO-006` 继续保持 `DOING`。
+  - **Decision**：MySQL / Go Game Runtime / REST DTO 继续唯一权威；Redis 与
+    WebSocket 仍是提交后 best-effort at-least-once 补偿通道。客户端按
+    `event_id` 去重，seq gap 时发送 `resync.request`，服务端重新执行 Viewer
+    授权并返回快照；不修改 DQ / Proposed ADR，不宣称 exactly-once。
+  - **实际变更**：`backend/internal/realtime/session_revocation.go`、
+    `session_revocation_test.go`、`registry.go`、`push_bridge.go`、
+    `websocket.go`；`backend/internal/identity/service.go`、
+    `service_integration_test.go`；`backend/cmd/api/main.go`；
+    `apps/web/src/realtime/client.ts`、`game_client.ts`、`game_sync.ts`、
+    `room_sync.ts`、对应 Vitest；新增 `tests/e2e/realtime-r5.e2e.spec.ts`。
+  - **实现语义**：
+    1. Identity 在 MySQL Logout / 全设备 Logout 提交成功后 best-effort 发布
+       `session.revoked` 到 `mv:realtime:v1:system:<user_id>:viewer:<user_id>`；
+       发布失败不回滚已撤销的 MySQL Session。
+    2. WS 连接注册后自动订阅本人 control channel；`PushBridge` 只接受
+       `system + stream_id == user_id == viewer_user_id` 的撤销信封；
+       `ConnectionRegistry.RevokeUser` 投递最终控制事件并关闭同一用户连接，
+       不影响其他用户连接。
+    3. Web Room/Game 同步收到撤销后停止重连，清空 retry timer 和 client。
+    4. 多实例验证使用两个独立 Realtime Runtime 进程共享同一 Redis；A 的
+       ticket 路由到 `:8082`，B 加入后 A 通过第二实例收到 room 事件。
+    5. 真实浏览器 wrapper 只在传输层将首个 `room.member_joined` 的 seq
+       `+1`，客户端触发 `resync.request`，服务端返回授权快照并恢复投影。
+    6. 权限补偿矩阵 E2E 验证：同一房间共享 room 事件；局外已登录用户取
+       ticket 返回 403；A/B 的 `game.clue_found` 是不同 event 且私有正文
+       只出现在行动者页面；B 显式刷新也无法看到 A 的私密线索。
+  - **测试命令**：`go build ./...`、`go vet ./...`、`go test ./... -count=1`；
+    `MYSQL_TEST_DSN` 下 identity / realtime / game runtime / room / history
+    integration PASS；`scripts/database.ps1 check` 与 `migrate-status` PASS；
+    `scripts/contracts.ps1 check` PASS；Web Vitest / ESLint / TypeScript /
+    format / build PASS；`npx playwright test --reporter=line` 13/13 PASS 后，
+    设置 `MYSQL_TEST_DSN + MYSQL_CLI` 补跑邀请过期场景 1/1 PASS；
+    `npx playwright test tests/e2e/realtime-r5.e2e.spec.ts` 4/4 PASS。
+  - **测试结果**：R5 单元/集成/双浏览器测试全 PASS；真实 MySQL、本机 Redis、
+    Go API、两个 Realtime Runtime、Vite 均参与验证。多实例为本地双进程共享
+    Redis，不是生产部署或负载均衡验证。
+  - **剩余风险**：生产 Redis / 负载均衡多实例、长时连接稳定性、
+    connection storm / 性能和完整 GATE-WS 验收仍 `NOT VERIFIED`；
+    REST 仍是断线后权威补偿来源。
+
 
 ---
 

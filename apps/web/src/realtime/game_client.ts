@@ -19,6 +19,7 @@ export interface GameRealtimeCallbacks {
   onResync: (reason: string) => void;
   onProtocolError: (message: string) => void;
   onStatus: (status: RealtimeStatus) => void;
+  onSessionRevoked?: () => void;
 }
 
 export interface GameRealtimeSocketOptions {
@@ -127,6 +128,16 @@ export class GameRealtimeSocket {
     this.socket.close(1000, "client_disposed");
   }
 
+  handleSessionRevoked(): void {
+    if (this.closed) {
+      return;
+    }
+    this.closed = true;
+    this.callbacks.onSessionRevoked?.();
+    this.callbacks.onStatus("closed");
+    this.socket.close(4003, "session_revoked");
+  }
+
   requestResync(payload: GameResyncRequestPayload): boolean {
     if (this.closed || !this.subscribed) {
       return false;
@@ -165,6 +176,11 @@ export class GameRealtimeSocket {
 
     if (parsed.event_type === "server.error") {
       this.callbacks.onProtocolError("Game realtime rejected the subscription.");
+      return;
+    }
+
+    if (parsed.stream === "system" && parsed.event_type === "session.revoked") {
+      this.handleSessionRevoked();
       return;
     }
 

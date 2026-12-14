@@ -78,6 +78,7 @@ func main() {
 		gameRuntime.SetRealtimePublisher(redisFanout)
 		gameRuntime.SetRoomEventPublisher(roomFanout)
 		roomService.SetFanoutPublisher(roomFanout)
+		identityService.SetSessionRevocationPublisher(redisFanout)
 		logger.Info("realtime redis fanout enabled")
 	} else {
 		logger.Warn("realtime redis unavailable; outbox will compensate", "error", redisErr)

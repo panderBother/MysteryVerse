@@ -37,6 +37,24 @@ type Service struct {
 	now       func() time.Time
 	dummyHash string
 	hmacKey   []byte
+
+	revocationPublisher SessionRevocationPublisher
+}
+
+// SessionRevocationPublisher is an optional transport-side hook. Identity owns
+// the authoritative MySQL session state and never imports Realtime types.
+type SessionRevocationPublisher interface {
+	PublishSessionRevocation(ctx context.Context, userID string) error
+}
+
+// SetSessionRevocationPublisher is called once by process wiring.
+func (s *Service) SetSessionRevocationPublisher(
+	publisher SessionRevocationPublisher,
+) {
+	if s == nil {
+		return
+	}
+	s.revocationPublisher = publisher
 }
 
 type tokenGenerator interface {
@@ -540,6 +558,7 @@ func (s *Service) Logout(
 		if err != nil {
 			return 0, mapIdentityStorageError(err)
 		}
+		s.publishRevocation(session.UserID, count)
 		return count, nil
 	}
 
@@ -554,7 +573,19 @@ func (s *Service) Logout(
 	if err != nil {
 		return 0, mapIdentityStorageError(err)
 	}
+	s.publishRevocation(session.UserID, 1)
 	return 1, nil
+}
+
+// publishRevocation is best effort: an already revoked session must never be
+// resurrected because the push signal failed.
+func (s *Service) publishRevocation(userID string, revokedCount int64) {
+	if s == nil || s.revocationPublisher == nil || revokedCount <= 0 {
+		return
+	}
+	publishCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	_ = s.revocationPublisher.PublishSessionRevocation(publishCtx, userID)
 }
 
 func (s *Service) issueSession(

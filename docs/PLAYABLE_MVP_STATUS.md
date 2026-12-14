@@ -9,7 +9,7 @@
 > 心跳/背压、授权连接注册表、Redis push bridge、Room Runtime 与
 > StartCoordinator direct room event fanout；RoomPage room/room_chat 与
 > GamePage game Web reducer 已接入，真实 MySQL/Redis/API/GamePage 重连 E2E
-> 已验证；R5 多实例、Session 撤销和完整权限补偿仍待后续，GATE-WS 不通过。
+> 已验证；R5 已完成本地双实例、Session 撤销、人为 seq gap 与权限补偿 E2E。GATE-WS 未通过；生产多实例仍 NOT VERIFIED。
 
 ## 1. 状态定义
 
@@ -44,14 +44,14 @@
 | C. 房间创建 | IMPLEMENTED | TESTED（Go HTTP/Service） | 已发布可玩剧本版本 | Demo Seed 的 MySQL/Docker 链路尚未验证 | 有剧本时可创建公开房间 | P1 | 执行 Seed + Room Smoke |
 | D. 房间加入 | IMPLEMENTED | TESTED（Go Unit/HTTP + Web 组件） | 邀请 token、房间状态、Session/CSRF | 短房间码、批量定向邀请通知和真实 MySQL/浏览器 E2E 未验证 | 房主可分享链接；玩家可匿名查看邀请、登录返回并加入 | P1 | 真实 DB/多浏览器 E2E；短房间码后续增强 |
 | E. 房间成员管理 | IMPLEMENTED | TESTED（Go + Web 交互） | 房间成员投影、房主权限 | 断线超时自动转移仍待后续 | 房主可踢人、转移房主和关闭房间 | P1 | 补充多实例/断线自动转移 |
-| F. 房间聊天 | PARTIAL | TESTED（REST + Go fanout + Web Vitest + Playwright）；WS 契约 FROZEN | 房间成员、限流、room_chat seq | 多实例、控制消息与完整权限补偿 NOT VERIFIED | RoomPage 快照 + 增量已接入，WS open 停用轮询，closed/retrying 恢复 REST | P2 | R5 |
+| F. 房间聊天 | PARTIAL | TESTED（REST + Go fanout + Web Vitest + Playwright）；WS 契约 FROZEN | 房间成员、限流、room_chat seq | R5 已完成本地验证；生产多实例与 GATE-WS NOT VERIFIED | RoomPage 快照 + 增量已接入，WS open 停用轮询，closed/retrying 恢复 REST | P2 | 生产 Realtime 验收 |
 | G. 玩家准备 | IMPLEMENTED | TESTED（Go + Web API） | 房间等待状态 | 无自动重连标记 | 玩家可以准备/取消准备 | P1 | 增加断线状态 |
 | H. 游戏开始 | IMPLEMENTED | TESTED（Go Service/HTTP integration） | 全员准备、角色数与玩家数一致 | Demo Seed 真实 DB 启动尚未验证 | 满足条件时房主可开局 | P2 | Docker Stack + Seed Integration |
 | I. 角色分配 | IMPLEMENTED | TESTED（Go） | 可编译剧本、席位快照 | Demo 使用公开角色档案；私密正文未绕过 AAD 门禁 | 玩家可查看自己的身份和公开目标 | P2 | Docker Stack + Seed Integration |
 | J. 游戏阶段管理 | PARTIAL | TESTED（Domain + Go integration）；控制契约 FROZEN | 阶段配置、StateVersion | pause/resume HTTP、Timer Worker 未完成 | 支持阅读完成、房主推进和 HTTP `advance-phase` | P2 | R3 实现 pause/resume 与 Timer |
 | K. 玩家行动 | PARTIAL | TESTED（Go + Web API） | 当前阶段、角色权限 | 质询/讨论等复杂行动未进入当前闭环 | 阅读完成、搜证、投票可操作 | P2 | 先完成当前最小案件闭环 |
 | L. 投票 | IMPLEMENTED | TESTED（Go + Web API） | 投票阶段、投票资格 | 平票重投和复杂组合规则未冻结 | 玩家可提交指控或弃权 | P2 | 保持候选规则，不擅自冻结 DSL |
-| M. 游戏状态同步 | PARTIAL | TESTED（REST + Go fanout + Room/GamePage Web Vitest + Playwright）；WS 契约 FROZEN | Projection/Events/seq | 多实例、控制消息与完整权限补偿 NOT VERIFIED | Waiting Room 和 GamePage 快照/增量已接 React Query，REST fallback 保留 | P2 | R5 |
+| M. 游戏状态同步 | PARTIAL | TESTED（REST + Go fanout + Room/GamePage Web Vitest + Playwright）；WS 契约 FROZEN | Projection/Events/seq | R5 已完成本地验证；生产多实例与 GATE-WS NOT VERIFIED | Waiting Room 和 GamePage 快照/增量已接 React Query，REST fallback 保留 | P2 | 生产 Realtime 验收 |
 | N. 胜负判定 | IMPLEMENTED | TESTED（Go） | 投票完成或超时 | 复杂阵营/组合目标未冻结 | 当前支持唯一指认/平票规则 | P2 | 继续使用已实现候选规则 |
 | O. 结算 | IMPLEMENTED | TESTED（Go + Web API） | game_results | AI 点评仍 P1/Blocked | 可查看结果、胜方和揭示角色 | P2 | 端到端截图/回归 |
 | P. 退出与重开 | IMPLEMENTED | TESTED（Unit + Web）；DB Integration SKIPPED | Game Result、Script Version、Room Create | 真实 MySQL Rematch E2E 未验证 | 可创建同剧本版本的新 Room 并重新准备 | P0 | 真实 API/MySQL 验证 |
@@ -144,7 +144,8 @@
    server、心跳背压、授权连接注册表、Redis push bridge、Room Runtime 与
    StartCoordinator direct room event fanout；RoomPage / GamePage 已接入
    快照 + 增量并保留 REST fallback，真实单实例重连 E2E 已通过。
-   Session 撤销广播、多实例验证和完整权限补偿 E2E 尚未完成，GATE-WS 不通过。
+   Session 撤销广播、多实例、人为 seq gap 和完整权限补偿 E2E 已在本地双
+   Runtime 验证通过；GATE-WS 与生产部署验收仍未通过。
 5. Docker Runtime/Compose 首次启动已按当前策略 DEFERRED，不作为 Feature Complete
    的前置；真实 MySQL Integration 仍 `NOT VERIFIED`。
 6. 本机 MySQL 开发凭据不可用，Go API 与 Seed 都只能验证到清晰的连接失败点。
@@ -156,7 +157,7 @@
 | 1. 启动链路 | Web/API/MySQL/Redis 可本地启动 | PARTIAL | Docker 一键启动、Migration、Health 全通过 |
 | 2. 用户与房间 | 注册到等待房完整可用 | PARTIAL | 两浏览器加入/聊天/准备/开局通过 |
 | 3. 核心游戏 | 角色、阶段、行动、投票、结算 | PARTIAL | 一局最小剧本全流程通过 |
-| 4. 实时交互 | WebSocket、重连、事件补偿 | OUTBOX FANOUT + R4A/R4B-1 SNAPSHOT/HEARTBEAT + R4B-2 REGISTRY/PUSH BRIDGE + R4B-3 ROOM/CHAT FANOUT + R4B-4 DIRECT ROOM EVENT FANOUT + R4-WEB ROOM/GAME REDUCER DONE；R5 FULL COMPENSATION PENDING | R4 Integration / R5 实现与 GATE-WS 验收 |
+| 4. 实时交互 | WebSocket、重连、事件补偿 | OUTBOX FANOUT + R4A/R4B-1 SNAPSHOT/HEARTBEAT + R4B-2 REGISTRY/PUSH BRIDGE + R4B-3 ROOM/CHAT FANOUT + R4B-4 DIRECT ROOM EVENT FANOUT + R4-WEB ROOM/GAME REDUCER + R5 DONE（LOCAL VERIFIED） | 生产 Realtime 与 GATE-WS 验收 |
 | 5. 前端体验 | 完整玩家界面 | PARTIAL | 登录到结算全部真实 API 驱动 |
 | 6. 预置流程 | 非 AI 可玩剧本 | IMPLEMENTED / UNIT-TESTED；DB NOT VERIFIED | 可重复 Seed 与游戏启动验证 |
 | 7. 集成测试 | 多玩家完整闭环 | DONE（PLAY-008） | Playwright 双上下文 + 真实 MySQL/API/Web |
@@ -218,6 +219,8 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 | Go API 实际启动（PLAY-011） | PASS；:8080 + MySQL 3307 + demo seed |
 | Playwright 完整生命周期（PLAY-008） | PASS；1/1（双 Context，真实 MySQL/API/Web，约 1.1 分钟） |
 | Playwright 邀请边界重跑（PLAY-008） | PASS；设置 `MYSQL_TEST_DSN` 和 `MYSQL_CLI` 后 3/3 |
+| Realtime R5 E2E（本轮） | PASS；4/4：双实例、gap resync、session revocation、private clue compensation |
+| Go MySQL Integration（本轮 R5） | PASS；identity / realtime / game runtime / room / history 指定包在 `mysteryverse_e2e` 执行 |
 
 ---
 
@@ -366,13 +369,13 @@ R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链�
 
 ### 23.2 未实现边界
 
-- GamePage `game.subscribe` 快照 + 增量已实现；R5 多实例、Session 撤销和
-  完整权限补偿仍 `NOT VERIFIED`。
-- 真实 Redis / Go API / Vite / Playwright 加入与断线重连已 VERIFIED；乱序补偿、
-  多实例和完整权限补偿 E2E 仍 `NOT VERIFIED`。
+- GamePage `game.subscribe` 快照 + 增量已实现；R5 多实例、Session 撤销、
+  人为 seq gap 和完整权限补偿已在本地验证。
+- 真实 Redis / Go API / Vite / Playwright 加入与断线重连已 VERIFIED；乱序
+  补偿、多实例和完整权限补偿 E2E 已 VERIFIED（本地双 Runtime）。
 - `heartbeat.ping` 与显式 `resync.request` 已在服务端和客户端打通；
   StartCoordinator direct room event fanout 已由 R4B-4 完成；Session 撤销
-  广播仍缺失。
+  广播已实现并验证。
 - REST 仍保持权威投影；浏览器不信任 Redis 频道名，不宣称 exactly-once。
 
 ---
@@ -394,9 +397,9 @@ R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链�
 
 - 显式 `heartbeat.ping` 已由 GamePage 每 20 秒发送并由服务端返回
   `heartbeat.pong`；显式 `resync.request` 已接入 Room/Game 同步，服务端返回
-  授权快照，客户端重置 cursor 后替换投影。
+  授权快照，客户端重置 cursor 后替换投影；R5 已用真实浏览器注入 seq gap。
 - 多实例 Realtime、Session 撤销广播、完整权限补偿矩阵和人为 seq gap
-  场景仍为 `NOT VERIFIED`；StartCoordinator direct room event fanout 已
-  由 R4B-4 完成。
+  场景已在本地双 Runtime / 双 Browser Context 验证；生产部署仍
+  `NOT VERIFIED`。
 - REST / Go Runtime 仍是权威状态源；WS 只是缓存加速和增量通知，客户端不信任
   Redis 频道名，不宣称 exactly-once；GATE-WS 不通过。

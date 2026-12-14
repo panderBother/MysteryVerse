@@ -262,3 +262,20 @@ describe("RoomRealtimeSync", () => {
     expect(issueTicket).toHaveBeenCalledTimes(1);
   });
 });
+it("closes permanently after a session revocation", async () => {
+  const harness = createHarness();
+  await openFirst(harness);
+  const socket = harness.sockets[0] as FakeWebSocket;
+
+  socket.emit({
+    ...envelope("system", 1, "session.revoked"),
+    stream_id: "user-1",
+    payload: { reason: "logout" },
+  });
+
+  expect(socket.closed).toBe(true);
+  expect(harness.statuses).toContain("closed");
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(harness.issueTicket).toHaveBeenCalledTimes(1);
+  expect(harness.sockets).toHaveLength(1);
+});

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -126,12 +127,17 @@ func TestIdentityRegistrationLoginProfileAndLogout(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Authenticate(login) error = %v", err)
 	}
+	revocationPublisher := &recordingSessionRevocationPublisher{}
+	service.SetSessionRevocationPublisher(revocationPublisher)
 	revoked, err := service.Logout(ctx, loginSession, false)
 	if err != nil || revoked != 1 {
 		t.Fatalf("Logout() = %d, %v", revoked, err)
 	}
 	if _, err := service.Authenticate(ctx, login.Session.SessionToken); !hasAppCode(err, "SESSION_REVOKED") {
 		t.Fatalf("Authenticate(revoked) error = %v", err)
+	}
+	if got := revocationPublisher.userIDs(); len(got) != 1 || got[0] != first.User.ID {
+		t.Fatalf("session revocation fanout = %#v", got)
 	}
 }
 
@@ -224,4 +230,25 @@ func hasAppCode(err error, code string) bool {
 
 func stringPointer(value string) *string {
 	return &value
+}
+
+type recordingSessionRevocationPublisher struct {
+	mu    sync.Mutex
+	users []string
+}
+
+func (p *recordingSessionRevocationPublisher) PublishSessionRevocation(
+	_ context.Context,
+	userID string,
+) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.users = append(p.users, userID)
+	return nil
+}
+
+func (p *recordingSessionRevocationPublisher) userIDs() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.users...)
 }

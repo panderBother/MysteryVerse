@@ -128,6 +128,11 @@ export class GameRealtimeSync {
             }
           },
           onResync: this.callbacks.onResync,
+          onSessionRevoked: () => {
+            this.disposed = true;
+            this.clearRetryTimer();
+            this.client = null;
+          },
           onProtocolError: this.callbacks.onProtocolError,
           onStatus: (status) => {
             if (status === "open") {

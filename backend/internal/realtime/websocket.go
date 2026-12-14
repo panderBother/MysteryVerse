@@ -181,6 +181,7 @@ func (s *WebSocketServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	conn.SetReadLimit(maxMessageBytes)
 	writer := &connWriter{conn: conn}
 	state := s.registry.Register(connectionID, claims, writer)
+	subscribeSystemControl(context.Background(), s.bridge, claims.UserID)
 	defer func() {
 		for _, channel := range state.channels() {
 			s.bridge.Unsubscribe(context.Background(), channel)

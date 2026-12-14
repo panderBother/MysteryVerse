@@ -170,6 +170,11 @@ export class RoomRealtimeSync {
           onResync: (reason) => {
             this.callbacks.onResync(reason);
           },
+          onSessionRevoked: () => {
+            this.disposed = true;
+            this.clearRetryTimer();
+            this.client = null;
+          },
           onProtocolError: (message) => {
             this.callbacks.onProtocolError(message);
           },

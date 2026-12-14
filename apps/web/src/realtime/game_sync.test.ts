@@ -298,3 +298,25 @@ describe("GameRealtimeSync", () => {
     expect(issueTicket).toHaveBeenCalledTimes(1);
   });
 });
+it("closes permanently after a session revocation", async () => {
+  const harness = createHarness();
+  await openFirst(harness);
+  const socket = harness.sockets[0]!;
+
+  socket.emit({
+    event_id: "revoked-1",
+    event_type: "session.revoked",
+    stream: "system",
+    stream_id: "user-1",
+    seq: 1,
+    schema_version: 1,
+    timestamp: "2026-12-11T00:00:00Z",
+    payload: { reason: "logout" },
+  });
+
+  expect(socket.closed).toBe(true);
+  expect(harness.statuses).toContain("closed");
+  await vi.advanceTimersByTimeAsync(20_000);
+  expect(harness.issueTicket).toHaveBeenCalledTimes(1);
+  expect(harness.sockets).toHaveLength(1);
+});

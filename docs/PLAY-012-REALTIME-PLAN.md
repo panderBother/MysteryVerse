@@ -4,7 +4,7 @@
 > 状态：R1 DONE；R2 Contracts FROZEN；R3 Go Adapter DONE；R3b Go Runtime Outbox
 > Fanout DONE；R4A Ticket + `mvws.v1` Game Snapshot DONE；R4B-1 房间/聊天订阅快照 +
 > 心跳/背压 DONE；R4B-2 连接注册表 + Redis 订阅推送桥接 DONE；R4B-3 room / room_chat
-> publisher DONE；R4B-4 direct room event fanout DONE；R4 Web Room Sync Integration DONE；R4 GamePage game stream DONE；R5 NOT STARTED
+> publisher DONE；R4B-4 direct room event fanout DONE；R4 Web Room Sync Integration DONE；R4 GamePage game stream DONE；R5 DONE（本地双实例 / 撤销 / gap / 权限补偿）
 > 边界：ADR-002/004/005/006 已按 Realtime R1 接受；R2 仅冻结契约，不实现
 > WebSocket。Memory、运营后台、PlayerContext 等仍 Proposed，不得冻结。
 
@@ -64,7 +64,7 @@
 | R4A | Ticket / `mvws.v1` 握手授权 / `game.subscribe -> game.snapshot` | DONE：Go ticket + WebSocket tests；GATE-WS 不通过 |
 | R4B | 房间与聊天流、连接注册表、心跳、持续推送和背压 | PARTIAL：R4B-1 快照/心跳/背压 DONE；R4B-2 registry + Redis push bridge DONE；R4B-3 room/room_chat 提交后 fanout DONE；R4B-4 StartCoordinator direct room event fanout DONE；RoomPage 快照/增量 reducer PARTIAL |
 | R4 | Web 用“先快照、后增量”替换轮询，并保留 REST fallback | DONE：RoomPage room/room_chat 与 GamePage game 客户端/Vitest DONE；真实 MySQL/Redis/API/Playwright 加入、断线重连、GamePage 快照/增量/重连 E2E DONE；R5 仍单独验收 |
-| R5 | E2E 覆盖断线重连、乱序去重、状态落后补偿和权限投影 | 双 Browser Context + 真实 MySQL |
+| R5 | E2E 覆盖断线重连、乱序去重、状态落后补偿、权限投影、多实例和 Session 撤销 | DONE：真实 MySQL/Redis + 双 Browser Context + 两个 Runtime 进程；GATE-WS 仍单独验收 |
 | R6 | 等待房聊天单独按 ADR-006 接入，不与游戏事件流混用 | 独立 contract 和测试 |
 
 ### 3.3 明确非目标
@@ -148,9 +148,11 @@
   Search 自动推进。REST 与 Go Runtime 仍是权威状态源，不宣称 exactly-once。
 - R5 前置：`heartbeat.ping` 已由服务端支持并由 GamePage 客户端每 20 秒发送；
   服务端返回 `heartbeat.pong` 和可跟踪的 room/game seq。Vitest 与 Go 单测
-  已覆盖；真实浏览器 E2E 仍待补。
+  已覆盖；R5 已完成真实浏览器回归。
 - R5 前置：显式 `resync.request` 已接入 Room/Game 同步。服务端校验 claims 与
   active 订阅后返回授权快照；客户端重置 cursor 后整体替换投影。Go 单测与
-  Web Vitest 覆盖，真实浏览器 E2E 只做回归，不覆盖人为 seq gap。
-- 下一步：继续 R5，补多实例、Session 撤销广播、人为 seq gap 与完整权限
-  补偿 E2E；StartCoordinator direct room event fanout 已完成。
+  Web Vitest 覆盖；R5 已通过真实浏览器人为 seq gap E2E。
+- R5 已完成：Session 撤销广播、本地双实例 room 事件、人为 seq gap 触发
+  `resync.request`、私有事件权限补偿矩阵和双浏览器 E2E 均已通过。
+- 剩余边界：生产 Redis / 负载均衡多实例、长时稳定性与性能，以及完整
+  GATE-WS 仍需单独验收。

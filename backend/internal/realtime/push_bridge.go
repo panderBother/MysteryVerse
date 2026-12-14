@@ -129,6 +129,16 @@ func (b *PushBridge) dispatch(channel string, payload []byte) {
 	if contracts.WebSocketStream(envelope.Stream) != stream || string(envelope.StreamID) != streamID {
 		return
 	}
+	if envelope.EventType == "session.revoked" {
+		if stream != contracts.WebSocketStreamSystem || viewerUserID != streamID {
+			return
+		}
+		_, channels := b.registry.RevokeUser(streamID, envelope)
+		for _, channel := range channels {
+			b.Unsubscribe(context.Background(), channel)
+		}
+		return
+	}
 	b.registry.Enqueue(stream, streamID, viewerUserID, envelope)
 }
 
