@@ -1437,8 +1437,9 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
   快照、授权连接注册表、Redis push bridge、心跳、慢消费者背压、显式
   `resync.request`、Room Runtime 与 StartCoordinator direct room event
   fanout、Room/Game Web reducer 和真实单实例 Playwright 重连回归已实现。
-  GATE-WS 不通过。仍缺 Session 撤销广播、多实例部署、人为 seq gap、完整
-  权限补偿 E2E 和生产 Redis / 多实例验证。
+  GATE-WS 不通过。Realtime R5 已补齐 Session 撤销广播、本地双实例、人为 seq
+  gap 与权限补偿 E2E；R6 已补齐可选 Redis room presence。仍缺生产 Redis /
+  多实例部署、长时稳定性和完整 GATE-WS 验收。
 
 ### P1-GO-007：实现 Transactional Outbox Worker 与幂等消费者
 
@@ -1469,7 +1470,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **阶段**：Phase 1
 - **优先级**：P0
 - **类型**：Go
-- **状态**：BLOCKED
+- **状态**：DOING
 - **任务描述**：完成房间 public/role/user 逻辑频道映射、presence、慢消费者和跨 Pod 推送。
 - **前置依赖**：P1-GO-006、P1-GO-007
 - **相关文档**：TECH_DESIGN §11.2-§11.9；API_DESIGN §8.5-§8.11
@@ -1482,6 +1483,33 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **验收标准**：房间跨实例实时一致，Redis 丢失可由 DB 补偿。
 - **Definition of Done**：全局 DoD + GATE-WS 实时推送通过。
 - **并行执行条件**：可与 Python 任务并行。
+- **当前进展（2026-12-14 Realtime R6 Presence）**：
+  - **状态**：`IMPLEMENTED / TESTED`；presence 里程碑完成，但 AI stream 合并
+    与大快照 HTTP 专用路径仍未实现，`P1-GO-008` 保持 `DOING`，不宣称 GATE-WS。
+  - **实际变更**：`backend/internal/realtime/presence.go`、
+    `backend/internal/realtime/presence_test.go`、
+    `backend/internal/platform/redis/client.go`、
+    `backend/internal/realtime/websocket.go`、
+    `backend/internal/realtime/room_snapshot.go`、
+    `backend/internal/realtime/room_subscription_test.go`、
+    `backend/cmd/realtime-runtime/main.go`。
+  - **实现语义**：`RoomPresence` 使用 Redis ZSET
+    `mv:room:presence:<room_id>`，member score 为绝对到期时间；订阅 room stream
+    时 Join，`heartbeat.ping` 对已订阅 room stream 续期，连接关闭时 Leave。
+    Presence TTL 90s，Key TTL 24h；读时懒清理过期成员。快照新增可选
+    `online_user_ids`，caller 始终包含；Redis 失败时省略该字段。
+  - **权限边界**：Redis 仅是可重建 presence 索引，不授权、不裁剪私密数据、
+    不改变 room/game 权威状态；MySQL 与 Go Runtime 继续是唯一权威。
+  - **测试命令**：`go build ./...`、`go vet ./...`、
+    `MYSQL_TEST_DSN=... go test ./... -count=1`、
+    `.\scripts\database.ps1 check`、`.\scripts\contracts.ps1 check`。
+  - **测试结果**：全部 PASS。presence 单元/集成覆盖 Join/Leave/Online、幂等、
+    心跳过期续期、ULID 校验、disabled 降级、room.subscribe 快照在线名单和
+    断开 2 秒内清空。真实 MySQL 集成全量 Go tests 通过；SQLC 与 Contracts 检查通过。
+  - **验收证据**：`internal/realtime` 全部 PASS；全量 Go tests PASS。
+  - **剩余风险**：多连接同一用户 Leave 仍按 user 级 member 移除，可能造成
+    presence 短暂低估；presence 是 best-effort 信息字段，不用于权限。生产
+    Redis / 多实例和完整 GATE-WS 仍 `NOT VERIFIED`。
 
 ### P1-GO-009：实现等待房聊天 API 与 `room_chat` 实时流
 

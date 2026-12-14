@@ -7,11 +7,14 @@ import (
 	"testing"
 	"time"
 
+	miniredis "github.com/alicebob/miniredis/v2"
 	"github.com/gorilla/websocket"
 
 	"github.com/mysteryverse/mysteryverse/backend/internal/contracts"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/id"
+	"github.com/mysteryverse/mysteryverse/backend/internal/platform/redis"
 	"github.com/mysteryverse/mysteryverse/backend/internal/room"
+	goredis "github.com/redis/go-redis/v9"
 )
 
 func TestWebSocketRoomSnapshotSubscription(t *testing.T) {
@@ -280,5 +283,82 @@ func TestWebSocketRoomChatSnapshotKeepsHeartbeatAlive(t *testing.T) {
 	}
 	if envelope := readEnvelope(t, conn); envelope.EventType != "room.snapshot" {
 		t.Fatalf("snapshot after ping event = %#v", envelope)
+	}
+}
+func TestWebSocketRoomSubscriptionTracksPresence(t *testing.T) {
+	projection := validRoomProjection(ticketUserID)
+	rooms := &fakeRoomTicketSource{projection: projection, eventSeq: 0}
+	games := &fakeTicketGameSource{projection: validGameProjection()}
+	service, _ := newTicketService(t, rooms, games)
+	result, err := service.Issue(context.Background(), ticketUserID, TicketIssueInput{RoomID: ticketRoomID, ProtocolVersion: ProtocolVersion})
+	if err != nil {
+		t.Fatalf("Issue() error = %v", err)
+	}
+
+	server := miniredis.RunT(t)
+	redisClient := redis.NewClient(goredis.NewClient(&goredis.Options{Addr: server.Addr()}))
+	t.Cleanup(func() { _ = redisClient.Close() })
+	presence := NewRoomPresence(redisClient)
+
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), NewConnectionRegistry(), nil, []string{"https://app.test"}, nil)
+	wsServer.SetRoomPresence(presence)
+	apiServer := httptest.NewServer(wsServer)
+	t.Cleanup(apiServer.Close)
+
+	conn, _, err := dialRealtime(t, newWebsocketURL(apiServer), nil, ProtocolVersion, ticketSubprotocolPrefix+result.Ticket)
+	if err != nil {
+		t.Fatalf("Dial() error = %v", err)
+	}
+	_ = readEnvelope(t, conn)
+
+	if err := conn.WriteJSON(map[string]any{
+		"event_type":     "room.subscribe",
+		"schema_version": 1,
+		"payload": map[string]any{
+			"room_id":          ticketRoomID,
+			"last_room_seq":    0,
+			"protocol_version": ProtocolVersion,
+		},
+	}); err != nil {
+		t.Fatalf("WriteJSON() error = %v", err)
+	}
+	envelope := readEnvelope(t, conn)
+	if envelope.EventType != "room.snapshot" {
+		t.Fatalf("event type = %s, want room.snapshot", envelope.EventType)
+	}
+	raw, err := json.Marshal(envelope.Payload)
+	if err != nil {
+		t.Fatalf("marshal payload error = %v", err)
+	}
+	var snapshot RoomSnapshot
+	if err := json.Unmarshal(raw, &snapshot); err != nil {
+		t.Fatalf("unmarshal snapshot error = %v", err)
+	}
+	if len(snapshot.OnlineUserIDs) != 1 || snapshot.OnlineUserIDs[0] != ticketUserID {
+		t.Fatalf("online = %#v, want [%s]", snapshot.OnlineUserIDs, ticketUserID)
+	}
+
+	online, err := presence.Online(context.Background(), ticketRoomID)
+	if err != nil || len(online) != 1 || online[0] != ticketUserID {
+		t.Fatalf("presence online = %#v, %v", online, err)
+	}
+
+	// Closing the connection must remove the member immediately.
+	if err := conn.Close(); err != nil {
+		t.Fatalf("Close() error = %v", err)
+	}
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		online, err = presence.Online(context.Background(), ticketRoomID)
+		if err != nil {
+			t.Fatalf("Online() error = %v", err)
+		}
+		if len(online) == 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("presence not removed after disconnect: %#v", online)
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"strconv"
 	"strings"
 	"time"
 
@@ -378,3 +379,74 @@ end
 return count
 `)
 )
+
+// AddPresenceMember registers or renews one member in a scoped presence
+// sorted set. The member score is the absolute expiry time; keyTTL only
+// bounds Redis memory for abandoned scopes and never extends presence.
+func (c *Client) AddPresenceMember(
+	ctx context.Context,
+	keyParts []string,
+	member string,
+	expireAt time.Time,
+	keyTTL time.Duration,
+) error {
+	if expireAt.IsZero() {
+		return fmt.Errorf("presence expiry is required")
+	}
+	if keyTTL <= 0 {
+		return fmt.Errorf("presence requires a positive key ttl")
+	}
+	redisKey, err := c.key(keyParts...)
+	if err != nil {
+		return err
+	}
+	pipe := c.client.Pipeline()
+	pipe.ZAdd(ctx, redisKey, goredis.Z{Score: float64(expireAt.UnixMilli()), Member: member})
+	pipe.PExpire(ctx, redisKey, keyTTL)
+	if _, err := pipe.Exec(ctx); err != nil {
+		return mapError(err)
+	}
+	return nil
+}
+
+// RemovePresenceMember deletes one member immediately, for example on
+// connection close.
+func (c *Client) RemovePresenceMember(
+	ctx context.Context,
+	keyParts []string,
+	member string,
+) error {
+	redisKey, err := c.key(keyParts...)
+	if err != nil {
+		return err
+	}
+	return mapError(c.client.ZRem(ctx, redisKey, member).Err())
+}
+
+// ListPresenceMembers returns members whose expiry is still in the future
+// relative to now. Expired members are pruned in the same round trip so
+// abandoned entries cannot accumulate forever.
+func (c *Client) ListPresenceMembers(
+	ctx context.Context,
+	keyParts []string,
+	now time.Time,
+) ([]string, error) {
+	if now.IsZero() {
+		return nil, fmt.Errorf("presence listing time is required")
+	}
+	redisKey, err := c.key(keyParts...)
+	if err != nil {
+		return nil, err
+	}
+	cutoff := now.UnixMilli()
+	pipe := c.client.Pipeline()
+	pipe.ZRemRangeByScore(ctx, redisKey, "-inf", strconv.FormatInt(cutoff, 10))
+	rangeCmd := pipe.ZRangeByScore(ctx, redisKey, &goredis.ZRangeBy{
+		Min: "(" + strconv.FormatInt(cutoff, 10),
+		Max: "+inf",
+	})
+	if _, err := pipe.Exec(ctx); err != nil {
+		return nil, mapError(err)
+	}
+	return rangeCmd.Result()
+}

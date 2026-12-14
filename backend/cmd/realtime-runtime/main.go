@@ -78,6 +78,7 @@ func main() {
 		cfg.Auth.AllowedOrigins,
 		logger,
 	)
+	websocketServer.SetRoomPresence(realtime.NewRoomPresence(redisClient))
 	go func() {
 		logger.Info("realtime push bridge starting")
 		pushBridge.Run(ctx)

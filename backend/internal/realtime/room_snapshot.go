@@ -50,6 +50,11 @@ type RoomSnapshot struct {
 	CurrentSeq  uint64               `json:"current_seq"`
 	HasMore     bool                 `json:"has_more"`
 	GeneratedAt time.Time            `json:"generated_at"`
+
+	// OnlineUserIDs is a best-effort Redis presence listing. It is omitted
+	// when presence is disabled or unavailable and never used for permission
+	// decisions.
+	OnlineUserIDs []string `json:"online_user_ids,omitempty"`
 }
 
 type RoomChatSnapshot struct {

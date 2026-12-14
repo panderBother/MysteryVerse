@@ -220,6 +220,7 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 | Playwright 完整生命周期（PLAY-008） | PASS；1/1（双 Context，真实 MySQL/API/Web，约 1.1 分钟） |
 | Playwright 邀请边界重跑（PLAY-008） | PASS；设置 `MYSQL_TEST_DSN` 和 `MYSQL_CLI` 后 3/3 |
 | Realtime R5 E2E（本轮） | PASS；4/4：双实例、gap resync、session revocation、private clue compensation |
+| Realtime R6 Presence | PASS；Go build / vet / 全量 test，SQLC / Contracts check 通过；miniredis 覆盖 TTL、续期和断开清理 |
 | Go MySQL Integration（本轮 R5） | PASS；identity / realtime / game runtime / room / history 指定包在 `mysteryverse_e2e` 执行 |
 
 ---
@@ -236,7 +237,7 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 | Search 自动推进 | VERIFIED / TESTED | B 搜查后所有玩家配额耗尽，Go Runtime 自动进入 vote |
 | 非法行动保护 | VERIFIED / TESTED | Search 阶段非法 vote 被拒绝且 state_version 不变 |
 | 结算 / History / Rematch | VERIFIED / TESTED | 双浏览器完整 lifecycle E2E 继续通过 |
-| Realtime 协议 | CONTRACT FROZEN / GO COMMIT-OUTBOX + R4B-3/R4B-4 FANOUT + R4-WEB ROOM/GAME SYNC | ADR-002/004/005/006 Accepted；Redis adapter、snapshot primitive、viewer fanout、outbox 补偿、三流订阅快照、registry + Redis push bridge、Room Runtime 与 StartCoordinator direct room event fanout、RoomPage room/room_chat 与 GamePage game reducer 已测试；真实单实例 room/game 重连 E2E 通过 |
+| Realtime 协议 | CONTRACT FROZEN / GO COMMIT-OUTBOX + R4B-3/R4B-4 FANOUT + R4-WEB ROOM/GAME SYNC + R5 MULTI-INSTANCE + R6 PRESENCE | ADR-002/004/005/006 Accepted；Redis adapter、snapshot primitive、viewer fanout、outbox 补偿、三流订阅快照、registry + Redis push bridge、Room Runtime 与 StartCoordinator direct room event fanout、RoomPage room/room_chat 与 GamePage game reducer、双实例/撤销/gap/权限补偿和 room presence 已测试；真实单实例/双实例 room/game 重连 E2E 通过 |
 
 ### 18.2 实现边界
 
@@ -403,3 +404,25 @@ R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链�
   `NOT VERIFIED`。
 - REST / Go Runtime 仍是权威状态源；WS 只是缓存加速和增量通知，客户端不信任
   Redis 频道名，不宣称 exactly-once；GATE-WS 不通过。
+
+---
+
+## 32. Realtime R6 Room Presence
+
+### 32.1 已实现能力
+
+| 能力 | 状态 | 证据 |
+| --- | --- | --- |
+| Redis room presence | IMPLEMENTED / TESTED | `mv:room:presence:<room_id>` ZSET，member score 为绝对到期时间；90s TTL，key TTL 24h |
+| Subscribe / heartbeat / disconnect lifecycle | IMPLEMENTED / TESTED | room.subscribe Join、heartbeat.ping 续期、连接关闭 Leave；Join/Leave 为 best-effort |
+| Room snapshot online list | IMPLEMENTED / TESTED | room.snapshot 可选 `online_user_ids`；caller 始终包含并按字典序排序 |
+| Failure degradation | IMPLEMENTED / TESTED | Redis 失败省略 online 字段且快照成功；disabled presence 直接跳过 |
+
+### 32.2 边界
+
+- Redis presence 是可重建索引，不是权限或业务状态来源；MySQL 与 Go Runtime
+  仍是唯一权威。快照 online 字段只用于展示，不能用于服务端授权判断。
+- 同一用户多个连接时，任一连接关闭会移除 user 级 presence member，在线状态
+  可能短暂低估；TTL 和下一次 heartbeat 仍能恢复，不影响授权投影。
+- 本轮不新增 WS 事件类型、数据库迁移、DQ 或 ADR 语义；未宣称 exactly-once，
+  GATE-WS 仍不通过。生产 Redis / 多实例与长时稳定性仍 `NOT VERIFIED`。

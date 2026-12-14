@@ -2043,3 +2043,43 @@ Contracts 或数据库 Schema，不宣称 exactly-once。
 | GATE-GAMESTATE | 不通过：未改变权威状态语义 |
 | Exactly-once | 不宣称；WS 只为非权威补偿通道 |
 | 生产 Realtime | NOT VERIFIED：多实例为本地双进程共享 Redis，非生产部署 |
+
+## 31. Realtime R6 Room Presence Boundary Review
+
+### 31.1 Implementation Conclusion
+
+Realtime presence now tracks authorized room WebSocket subscribers without
+turning Redis into authority:
+
+- `RoomPresence` writes a Redis ZSET at `mv:room:presence:<room_id>`. The
+  member score is the absolute expiry timestamp, `RoomPresenceTTL` is 90s,
+  and the key TTL is 24h. Expired members are pruned lazily on read.
+- `room.subscribe` joins presence before the Redis subscription bridge starts.
+  `heartbeat.ping` renews presence only for an active room subscription.
+  Connection teardown calls `Leave`; Redis errors never fail the snapshot or
+  authorization.
+- `RoomSnapshot.OnlineUserIDs` is optional and sorted. The caller is always
+  included when Redis succeeds. If Redis fails, the field is omitted and the
+  normal authoritative room snapshot is returned.
+- Go miniredis tests cover join/list/leave, idempotency, heartbeat expiry and
+  renewal, invalid ULIDs, disabled presence, room snapshot online list, and
+  cleanup after disconnect.
+
+### 31.2 Boundary
+
+MySQL remains the only authority for room membership and permissions. Redis
+presence is informational and rebuildable; missing, stale, or online fields
+never authorize or deny a client. This change adds no WebSocket event type,
+migration, DQ, or ADR semantics. Fanout remains best-effort at-least-once,
+and exactly-once is not claimed.
+
+### 31.3 Gate and Risk
+
+| Item | Conclusion |
+| --- | --- |
+| ADR-002 / 004 / 005 / 006 | Unchanged and remain Accepted |
+| DQ / Proposed ADR | Unchanged |
+| GATE-WS | Still not passed; production Redis / multi-instance and full gate acceptance remain open |
+| GATE-GAMESTATE | Not affected; authoritative state semantics unchanged |
+| Exactly-once | Not claimed |
+| Production Realtime | NOT VERIFIED |

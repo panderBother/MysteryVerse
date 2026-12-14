@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -36,6 +37,7 @@ type WebSocketServer struct {
 	rooms          *RoomSnapshotProvider
 	registry       *ConnectionRegistry
 	bridge         *PushBridge
+	presence       *RoomPresence
 	allowedOrigins []string
 	ids            id.Generator
 	now            func() time.Time
@@ -65,6 +67,12 @@ func NewWebSocketServer(
 		now:            time.Now,
 		logger:         logger,
 	}
+}
+
+// SetRoomPresence wires optional Redis presence tracking. Disabled presence
+// leaves snapshots and REST compensation unchanged.
+func (s *WebSocketServer) SetRoomPresence(presence *RoomPresence) {
+	s.presence = presence
 }
 
 // connWriter serializes all frames for one connection. Gorilla permits only
@@ -186,6 +194,7 @@ func (s *WebSocketServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		for _, channel := range state.channels() {
 			s.bridge.Unsubscribe(context.Background(), channel)
 		}
+		s.leavePresence(context.Background(), state)
 		s.registry.Unregister(connectionID)
 		_ = conn.Close()
 	}()
@@ -246,16 +255,20 @@ func (s *WebSocketServer) handleSubscribe(
 		if err != nil {
 			return false, err
 		}
+		state.TrackRoomSeq(snapshot.CurrentSeq)
+		s.applyRoomPresence(ctx, &snapshot, payload.RoomID, claims.UserID)
 		if err := s.writeRoomSnapshot(writer, connectionID, payload.RoomID, snapshot); err != nil {
 			return false, err
 		}
-		state.TrackRoomSeq(snapshot.CurrentSeq)
 		state.Subscribe(contracts.WebSocketStreamRoom, payload.RoomID)
 		if s.bridge != nil {
 			channel, _ := ChannelFor(contracts.WebSocketStreamRoom, payload.RoomID)
 			if channel != "" {
 				_ = s.bridge.Subscribe(ctx, channel)
 			}
+		}
+		if err := s.presence.Join(ctx, payload.RoomID, claims.UserID); err != nil && s.logger != nil {
+			s.logger.Warn("room presence join failed", "room_id", payload.RoomID, "error", err)
 		}
 		return false, nil
 	case "room_chat.subscribe":
@@ -322,6 +335,9 @@ func (s *WebSocketServer) handleSubscribe(
 			return false, apperror.New("PROTOCOL_UNSUPPORTED", "The heartbeat schema version is unsupported.", false, nil)
 		}
 		roomSeq, gameSeq, hasRoomSeq, hasGameSeq := state.trackedSequences()
+		if roomID := state.subscribedStream(contracts.WebSocketStreamRoom); roomID != "" {
+			_ = s.presence.Join(ctx, roomID, claims.UserID)
+		}
 		response := map[string]any{
 			"server_time": s.now().UTC().Format(time.RFC3339Nano),
 		}
@@ -356,6 +372,40 @@ func (s *WebSocketServer) handleSubscribe(
 			nil,
 		)
 	}
+}
+
+// leavePresence removes this connection's room membership from Redis on
+// disconnect. Failures are ignored: presence is a rebuildable index and
+// expiry is the correctness backstop.
+func (s *WebSocketServer) leavePresence(ctx context.Context, state *connectionState) {
+	if roomID := state.subscribedStream(contracts.WebSocketStreamRoom); roomID != "" {
+		_ = s.presence.Leave(ctx, roomID, state.claims.UserID)
+	}
+}
+
+// applyRoomPresence attaches the current Redis presence listing to a room
+// snapshot. The caller is always included; a Redis failure only removes the
+// informational field, never the snapshot itself.
+func (s *WebSocketServer) applyRoomPresence(ctx context.Context, snapshot *RoomSnapshot, roomID string, userID string) {
+	if s.presence == nil || !s.presence.Enabled() {
+		return
+	}
+	online, err := s.presence.Online(ctx, roomID)
+	if err != nil {
+		return
+	}
+	found := false
+	for _, id := range online {
+		if id == userID {
+			found = true
+			break
+		}
+	}
+	if !found {
+		online = append(online, userID)
+	}
+	sort.Strings(online)
+	snapshot.OnlineUserIDs = online
 }
 
 func (s *WebSocketServer) handleResyncRequest(
