@@ -342,6 +342,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.incrementInvitationUseStmt, err = db.PrepareContext(ctx, incrementInvitationUse); err != nil {
 		return nil, fmt.Errorf("error preparing query IncrementInvitationUse: %w", err)
 	}
+	if q.leaseDueOutboxEventsStmt, err = db.PrepareContext(ctx, leaseDueOutboxEvents); err != nil {
+		return nil, fmt.Errorf("error preparing query LeaseDueOutboxEvents: %w", err)
+	}
 	if q.listActiveGameViewerIDsStmt, err = db.PrepareContext(ctx, listActiveGameViewerIDs); err != nil {
 		return nil, fmt.Errorf("error preparing query ListActiveGameViewerIDs: %w", err)
 	}
@@ -444,8 +447,17 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.markOutboxFailureStmt, err = db.PrepareContext(ctx, markOutboxFailure); err != nil {
 		return nil, fmt.Errorf("error preparing query MarkOutboxFailure: %w", err)
 	}
+	if q.markOutboxLeasedStmt, err = db.PrepareContext(ctx, markOutboxLeased); err != nil {
+		return nil, fmt.Errorf("error preparing query MarkOutboxLeased: %w", err)
+	}
 	if q.markOutboxPublishedStmt, err = db.PrepareContext(ctx, markOutboxPublished); err != nil {
 		return nil, fmt.Errorf("error preparing query MarkOutboxPublished: %w", err)
+	}
+	if q.markOutboxPublishedWithLeaseStmt, err = db.PrepareContext(ctx, markOutboxPublishedWithLease); err != nil {
+		return nil, fmt.Errorf("error preparing query MarkOutboxPublishedWithLease: %w", err)
+	}
+	if q.markOutboxRetryWithLeaseStmt, err = db.PrepareContext(ctx, markOutboxRetryWithLease); err != nil {
+		return nil, fmt.Errorf("error preparing query MarkOutboxRetryWithLease: %w", err)
 	}
 	if q.markScriptVersionUnlistedStmt, err = db.PrepareContext(ctx, markScriptVersionUnlisted); err != nil {
 		return nil, fmt.Errorf("error preparing query MarkScriptVersionUnlisted: %w", err)
@@ -1096,6 +1108,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing incrementInvitationUseStmt: %w", cerr)
 		}
 	}
+	if q.leaseDueOutboxEventsStmt != nil {
+		if cerr := q.leaseDueOutboxEventsStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing leaseDueOutboxEventsStmt: %w", cerr)
+		}
+	}
 	if q.listActiveGameViewerIDsStmt != nil {
 		if cerr := q.listActiveGameViewerIDsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing listActiveGameViewerIDsStmt: %w", cerr)
@@ -1266,9 +1283,24 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing markOutboxFailureStmt: %w", cerr)
 		}
 	}
+	if q.markOutboxLeasedStmt != nil {
+		if cerr := q.markOutboxLeasedStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing markOutboxLeasedStmt: %w", cerr)
+		}
+	}
 	if q.markOutboxPublishedStmt != nil {
 		if cerr := q.markOutboxPublishedStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing markOutboxPublishedStmt: %w", cerr)
+		}
+	}
+	if q.markOutboxPublishedWithLeaseStmt != nil {
+		if cerr := q.markOutboxPublishedWithLeaseStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing markOutboxPublishedWithLeaseStmt: %w", cerr)
+		}
+	}
+	if q.markOutboxRetryWithLeaseStmt != nil {
+		if cerr := q.markOutboxRetryWithLeaseStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing markOutboxRetryWithLeaseStmt: %w", cerr)
 		}
 	}
 	if q.markScriptVersionUnlistedStmt != nil {
@@ -1606,6 +1638,7 @@ type Queries struct {
 	getUserProfileStmt                      *sql.Stmt
 	getUserStatisticsStmt                   *sql.Stmt
 	incrementInvitationUseStmt              *sql.Stmt
+	leaseDueOutboxEventsStmt                *sql.Stmt
 	listActiveGameViewerIDsStmt             *sql.Stmt
 	listActiveRoomMembersStmt               *sql.Stmt
 	listAuditLogsByObjectStmt               *sql.Stmt
@@ -1640,7 +1673,10 @@ type Queries struct {
 	listScriptVersionsStmt                  *sql.Stmt
 	listSearchPointCluesForGameStmt         *sql.Stmt
 	markOutboxFailureStmt                   *sql.Stmt
+	markOutboxLeasedStmt                    *sql.Stmt
 	markOutboxPublishedStmt                 *sql.Stmt
+	markOutboxPublishedWithLeaseStmt        *sql.Stmt
+	markOutboxRetryWithLeaseStmt            *sql.Stmt
 	markScriptVersionUnlistedStmt           *sql.Stmt
 	publishScriptVersionStmt                *sql.Stmt
 	reactivateScriptPublicationStmt         *sql.Stmt
@@ -1791,6 +1827,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getUserProfileStmt:                      q.getUserProfileStmt,
 		getUserStatisticsStmt:                   q.getUserStatisticsStmt,
 		incrementInvitationUseStmt:              q.incrementInvitationUseStmt,
+		leaseDueOutboxEventsStmt:                q.leaseDueOutboxEventsStmt,
 		listActiveGameViewerIDsStmt:             q.listActiveGameViewerIDsStmt,
 		listActiveRoomMembersStmt:               q.listActiveRoomMembersStmt,
 		listAuditLogsByObjectStmt:               q.listAuditLogsByObjectStmt,
@@ -1825,7 +1862,10 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		listScriptVersionsStmt:                  q.listScriptVersionsStmt,
 		listSearchPointCluesForGameStmt:         q.listSearchPointCluesForGameStmt,
 		markOutboxFailureStmt:                   q.markOutboxFailureStmt,
+		markOutboxLeasedStmt:                    q.markOutboxLeasedStmt,
 		markOutboxPublishedStmt:                 q.markOutboxPublishedStmt,
+		markOutboxPublishedWithLeaseStmt:        q.markOutboxPublishedWithLeaseStmt,
+		markOutboxRetryWithLeaseStmt:            q.markOutboxRetryWithLeaseStmt,
 		markScriptVersionUnlistedStmt:           q.markScriptVersionUnlistedStmt,
 		publishScriptVersionStmt:                q.publishScriptVersionStmt,
 		reactivateScriptPublicationStmt:         q.reactivateScriptPublicationStmt,

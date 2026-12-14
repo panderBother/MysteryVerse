@@ -264,6 +264,19 @@ type Repository interface {
 	) ([]string, error)
 	MarkOutboxPublished(ctx context.Context, params sqlc.MarkOutboxPublishedParams) error
 	MarkOutboxFailure(ctx context.Context, params sqlc.MarkOutboxFailureParams) error
+	LeaseDueOutboxEvents(
+		ctx context.Context,
+		params sqlc.LeaseDueOutboxEventsParams,
+	) ([]sqlc.OutboxEvent, error)
+	MarkOutboxLeased(ctx context.Context, params sqlc.MarkOutboxLeasedParams) error
+	MarkOutboxPublishedWithLease(
+		ctx context.Context,
+		params sqlc.MarkOutboxPublishedWithLeaseParams,
+	) error
+	MarkOutboxRetryWithLease(
+		ctx context.Context,
+		params sqlc.MarkOutboxRetryWithLeaseParams,
+	) error
 	ListActiveGameViewerIDs(ctx context.Context, gameSessionID string) ([]sql.NullString, error)
 	CreateGameState(ctx context.Context, params sqlc.CreateGameStateParams) error
 	GetGameState(ctx context.Context, gameSessionID string) (sqlc.GameState, error)
@@ -1506,6 +1519,38 @@ func (r *MySQLRepository) ListActiveGameViewerIDs(
 ) ([]sql.NullString, error) {
 	ids, err := r.queries.ListActiveGameViewerIDs(ctx, gameSessionID)
 	return ids, database.MapError(err)
+}
+
+func (r *MySQLRepository) LeaseDueOutboxEvents(
+	ctx context.Context,
+	params sqlc.LeaseDueOutboxEventsParams,
+) ([]sqlc.OutboxEvent, error) {
+	events, err := r.queries.LeaseDueOutboxEvents(ctx, params)
+	return events, database.MapError(err)
+}
+
+func (r *MySQLRepository) MarkOutboxLeased(
+	ctx context.Context,
+	params sqlc.MarkOutboxLeasedParams,
+) error {
+	count, err := r.queries.MarkOutboxLeased(ctx, params)
+	return requireOne(count, err)
+}
+
+func (r *MySQLRepository) MarkOutboxPublishedWithLease(
+	ctx context.Context,
+	params sqlc.MarkOutboxPublishedWithLeaseParams,
+) error {
+	count, err := r.queries.MarkOutboxPublishedWithLease(ctx, params)
+	return requireOne(count, err)
+}
+
+func (r *MySQLRepository) MarkOutboxRetryWithLease(
+	ctx context.Context,
+	params sqlc.MarkOutboxRetryWithLeaseParams,
+) error {
+	count, err := r.queries.MarkOutboxRetryWithLease(ctx, params)
+	return requireOne(count, err)
 }
 
 func (r *MySQLRepository) CreateGameState(

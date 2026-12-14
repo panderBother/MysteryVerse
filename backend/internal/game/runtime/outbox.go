@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -78,6 +79,31 @@ func (s *Service) DispatchPendingRealtimeOutbox(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+// DispatchOutboxEvent implements the generic outbox worker contract for the
+// game aggregate. It reuses the same authorized viewer projection as direct
+// fanout; Redis only receives viewer-projected envelopes.
+func (s *Service) DispatchOutboxEvent(
+	ctx context.Context,
+	job sqlc.OutboxEvent,
+) error {
+	if job.AggregateType != outboxAggregateType || job.EventType != outboxEventType {
+		return fmt.Errorf("unsupported outbox aggregate/event type")
+	}
+	if s.publisher == nil {
+		return fmt.Errorf("realtime publisher is not configured")
+	}
+	var payload gameEventOutboxPayload
+	if err := json.Unmarshal(job.PayloadJson, &payload); err != nil ||
+		payload.EventID == "" || payload.Seq == 0 {
+		return fmt.Errorf("invalid game outbox payload")
+	}
+	viewers, err := s.repo.ListActiveGameViewerIDs(ctx, job.AggregateID)
+	if err != nil {
+		return mapGameStorageError(err)
+	}
+	return s.publishOutboxToViewers(ctx, job.AggregateID, payload, viewers)
 }
 
 // DispatchGameOutbox projects each pending authoritative event for each active

@@ -1445,7 +1445,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **阶段**：Phase 1
 - **优先级**：P0
 - **类型**：Go
-- **状态**：TODO
+- **状态**：DONE
 - **任务描述**：实现 `outbox_events` 拉取、Redis Streams/PubSub 发布、重试、锁租约和 dedupe。
 - **前置依赖**：P1-DB-004、P0-GO-002
 - **相关文档**：TECH_DESIGN §5.6、§12.3、§12.7
@@ -1458,6 +1458,11 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **验收标准**：事务提交前不广播，重复消费不产生重复业务结果。
 - **Definition of Done**：全局 DoD + Outbox 并发集成测试通过。
 - **并行执行条件**：可与 P1-GO-006 并行。
+- **实际变更**：`backend/internal/outbox/worker.go`、`backend/internal/outbox/worker_integration_test.go`、`backend/cmd/worker/main.go`、`backend/internal/game/runtime/outbox.go`、`backend/internal/storage/queries/outbox.sql`、`backend/internal/storage/repository.go`、`backend/internal/storage/sqlc/*`
+- **测试命令**：`go build ./...`、`go vet ./...`、`MYSQL_TEST_DSN=... go test ./internal/outbox -count=1`、`MYSQL_TEST_DSN=... go test ./... -count=1`
+- **测试结果**：全部 PASS；真实 MySQL 127.0.0.1:3306 `mysteryverse_e2e` 集成测试覆盖租约领取、幂等标记、指数退避、dead-letter、SKIP LOCKED 并发、过期租约回收、未知 aggregate 保留和不可重复租约。
+- **验收证据**：`go test ./...` 全绿（含 internal/outbox 集成测试）；worker 仅在 Redis 可用时注册 `game` handler 并接入 tick；发布/重试标记带租约守卫，提交事务后分发。
+- **剩余风险**：Redis 与 MySQL 双写消费为 at-least-once，客户端按 `event_id` 去重；未宣称 exactly-once。
 
 ### P1-GO-008：实现 Redis Pub/Sub、Presence、回压和房间投影推送
 

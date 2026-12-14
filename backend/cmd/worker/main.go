@@ -8,6 +8,7 @@ import (
 	"syscall"
 
 	gameruntime "github.com/mysteryverse/mysteryverse/backend/internal/game/runtime"
+	"github.com/mysteryverse/mysteryverse/backend/internal/outbox"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/config"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/database"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/lifecycle"
@@ -69,6 +70,16 @@ func main() {
 	} else {
 		logger.Warn("realtime redis unavailable; outbox remains pending", "error", redisErr)
 	}
+	var outboxWorker *outbox.Worker
+	if redisErr == nil {
+		outboxWorker = outbox.NewWorker(
+			storage.NewMySQLRepository(db),
+			map[string]outbox.Handler{
+				"game": outbox.HandlerFunc(gameService.DispatchOutboxEvent),
+			},
+			outbox.WithLogger(logger),
+		)
+	}
 	worker := lifecycle.Worker{
 		Name:     cfg.ServiceName,
 		Interval: cfg.WorkerInterval,
@@ -80,7 +91,13 @@ func main() {
 			if _, err := gameService.ExpireRunningGames(ctx); err != nil {
 				return err
 			}
-			return gameService.DispatchPendingRealtimeOutbox(ctx)
+			if outboxWorker == nil {
+				return nil
+			}
+			if _, err := outboxWorker.RunOnce(ctx); err != nil {
+				return err
+			}
+			return nil
 		},
 	}
 

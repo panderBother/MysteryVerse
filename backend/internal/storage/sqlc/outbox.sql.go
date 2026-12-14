@@ -62,6 +62,61 @@ func (q *Queries) CreateOutboxEvent(ctx context.Context, arg CreateOutboxEventPa
 	return result.RowsAffected()
 }
 
+const leaseDueOutboxEvents = `-- name: LeaseDueOutboxEvents :many
+SELECT id, aggregate_type, aggregate_id, event_type, dedupe_key, payload_json, status, attempts, available_at, locked_by, locked_until, published_at, created_at, updated_at
+FROM outbox_events
+WHERE status = 'pending'
+  AND available_at <= ?
+  AND (locked_until IS NULL OR locked_until <= ?)
+ORDER BY available_at, created_at, id
+LIMIT ?
+FOR UPDATE SKIP LOCKED
+`
+
+type LeaseDueOutboxEventsParams struct {
+	AvailableAt time.Time    `json:"available_at"`
+	LockedUntil sql.NullTime `json:"locked_until"`
+	Limit       int32        `json:"limit"`
+}
+
+func (q *Queries) LeaseDueOutboxEvents(ctx context.Context, arg LeaseDueOutboxEventsParams) ([]OutboxEvent, error) {
+	rows, err := q.query(ctx, q.leaseDueOutboxEventsStmt, leaseDueOutboxEvents, arg.AvailableAt, arg.LockedUntil, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []OutboxEvent{}
+	for rows.Next() {
+		var i OutboxEvent
+		if err := rows.Scan(
+			&i.ID,
+			&i.AggregateType,
+			&i.AggregateID,
+			&i.EventType,
+			&i.DedupeKey,
+			&i.PayloadJson,
+			&i.Status,
+			&i.Attempts,
+			&i.AvailableAt,
+			&i.LockedBy,
+			&i.LockedUntil,
+			&i.PublishedAt,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listActiveGameViewerIDs = `-- name: ListActiveGameViewerIDs :many
 SELECT user_id
 FROM game_players
@@ -220,6 +275,29 @@ func (q *Queries) MarkOutboxFailure(ctx context.Context, arg MarkOutboxFailurePa
 	return result.RowsAffected()
 }
 
+const markOutboxLeased = `-- name: MarkOutboxLeased :execrows
+UPDATE outbox_events
+SET attempts = attempts + 1,
+    locked_by = ?,
+    locked_until = ?
+WHERE id = ?
+  AND status = 'pending'
+`
+
+type MarkOutboxLeasedParams struct {
+	LockedBy    sql.NullString `json:"locked_by"`
+	LockedUntil sql.NullTime   `json:"locked_until"`
+	ID          string         `json:"id"`
+}
+
+func (q *Queries) MarkOutboxLeased(ctx context.Context, arg MarkOutboxLeasedParams) (int64, error) {
+	result, err := q.exec(ctx, q.markOutboxLeasedStmt, markOutboxLeased, arg.LockedBy, arg.LockedUntil, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const markOutboxPublished = `-- name: MarkOutboxPublished :execrows
 UPDATE outbox_events
 SET status = 'published',
@@ -235,6 +313,70 @@ type MarkOutboxPublishedParams struct {
 
 func (q *Queries) MarkOutboxPublished(ctx context.Context, arg MarkOutboxPublishedParams) (int64, error) {
 	result, err := q.exec(ctx, q.markOutboxPublishedStmt, markOutboxPublished, arg.PublishedAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const markOutboxPublishedWithLease = `-- name: MarkOutboxPublishedWithLease :execrows
+UPDATE outbox_events
+SET status = 'published',
+    published_at = ?,
+    locked_by = NULL,
+    locked_until = NULL
+WHERE id = ?
+  AND locked_by = ?
+  AND locked_until > ?
+`
+
+type MarkOutboxPublishedWithLeaseParams struct {
+	PublishedAt sql.NullTime   `json:"published_at"`
+	ID          string         `json:"id"`
+	LockedBy    sql.NullString `json:"locked_by"`
+	LockedUntil sql.NullTime   `json:"locked_until"`
+}
+
+func (q *Queries) MarkOutboxPublishedWithLease(ctx context.Context, arg MarkOutboxPublishedWithLeaseParams) (int64, error) {
+	result, err := q.exec(ctx, q.markOutboxPublishedWithLeaseStmt, markOutboxPublishedWithLease,
+		arg.PublishedAt,
+		arg.ID,
+		arg.LockedBy,
+		arg.LockedUntil,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const markOutboxRetryWithLease = `-- name: MarkOutboxRetryWithLease :execrows
+UPDATE outbox_events
+SET status = IF(attempts >= ?, 'failed', 'pending'),
+    available_at = ?,
+    locked_by = NULL,
+    locked_until = NULL
+WHERE id = ?
+  AND locked_by = ?
+  AND locked_until > ?
+`
+
+type MarkOutboxRetryWithLeaseParams struct {
+	Attempts    uint32         `json:"attempts"`
+	AvailableAt time.Time      `json:"available_at"`
+	ID          string         `json:"id"`
+	LockedBy    sql.NullString `json:"locked_by"`
+	LockedUntil sql.NullTime   `json:"locked_until"`
+}
+
+func (q *Queries) MarkOutboxRetryWithLease(ctx context.Context, arg MarkOutboxRetryWithLeaseParams) (int64, error) {
+	result, err := q.exec(ctx, q.markOutboxRetryWithLeaseStmt, markOutboxRetryWithLease,
+		arg.Attempts,
+		arg.AvailableAt,
+		arg.ID,
+		arg.LockedBy,
+		arg.LockedUntil,
+	)
 	if err != nil {
 		return 0, err
 	}

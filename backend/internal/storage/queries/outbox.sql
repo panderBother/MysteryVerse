@@ -65,3 +65,40 @@ WHERE game_session_id = ?
   AND runtime_status = 'active'
   AND user_id IS NOT NULL
 ORDER BY user_id;
+
+-- name: LeaseDueOutboxEvents :many
+SELECT id, aggregate_type, aggregate_id, event_type, dedupe_key, payload_json, status, attempts, available_at, locked_by, locked_until, published_at, created_at, updated_at
+FROM outbox_events
+WHERE status = 'pending'
+  AND available_at <= ?
+  AND (locked_until IS NULL OR locked_until <= ?)
+ORDER BY available_at, created_at, id
+LIMIT ?
+FOR UPDATE SKIP LOCKED;
+
+-- name: MarkOutboxLeased :execrows
+UPDATE outbox_events
+SET attempts = attempts + 1,
+    locked_by = ?,
+    locked_until = ?
+WHERE id = ?
+  AND status = 'pending';
+-- name: MarkOutboxPublishedWithLease :execrows
+UPDATE outbox_events
+SET status = 'published',
+    published_at = ?,
+    locked_by = NULL,
+    locked_until = NULL
+WHERE id = ?
+  AND locked_by = ?
+  AND locked_until > ?;
+
+-- name: MarkOutboxRetryWithLease :execrows
+UPDATE outbox_events
+SET status = IF(attempts >= ?, 'failed', 'pending'),
+    available_at = ?,
+    locked_by = NULL,
+    locked_until = NULL
+WHERE id = ?
+  AND locked_by = ?
+  AND locked_until > ?;
