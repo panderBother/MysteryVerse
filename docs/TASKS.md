@@ -2892,7 +2892,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **测试要求**：并发加入；mobile；重连；start 条件；房主迁移；空/错误。
 - **验收标准**：全员准备且服务端校验前不能开局。
 - **Definition of Done**：全局 DoD + 房间 Playwright 通过。
-- **当前进展（2026-12-17 状态对账）**：`/rooms/:roomId` 等待房已实现席位、Ready/Unready、房主动作、邀请和 room/room_chat 快照 + 增量；真实双浏览器 E2E 与重连已通过。独立 `/rooms/create` 路由、移动/Reduced Motion 完整矩阵、断线自动转移和 GATE-WS 仍未完成，状态收敛为 `DOING`。
+- **当前进展（2026-12-17 状态对账）**：`/rooms/:roomId` 等待房已实现席位、Ready/Unready、房主动作、邀请和 room/room_chat 快照 + 增量；真实双浏览器 E2E 与重连已通过。独立 `/rooms/create` 路由已于 2026-12-17 补齐并通过 Web 质量检查；移动/Reduced Motion 完整矩阵、断线自动转移和 GATE-WS 仍未完成，状态收敛为 `DOING`。
 - **并行执行条件**：可等房间 API 稳定后联调。
 
 ### P4-FE-002：实现剧本杀 GameRoom 壳、阶段条和主操作区
