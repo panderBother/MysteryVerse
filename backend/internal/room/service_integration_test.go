@@ -10,6 +10,8 @@ import (
 	"testing"
 	"time"
 
+	"database/sql"
+
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/apperror"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/config"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/database"
@@ -137,6 +139,64 @@ func TestRoomLifecycleChatPermissionsAndConcurrency(t *testing.T) {
 	_, err = service.Messages(ctx, outsiderID, create.Room.ID, nil, 30)
 	if !hasRoomAppCode(err, "NOT_ROOM_MEMBER") {
 		t.Fatalf("Messages(outsider) error = %v", err)
+	}
+
+	// Soft deletion is author-only, preserves the immutable chat_seq for
+	// audit, and keeps deleted content out of every member history projection.
+	deleteKey := integrationKey()
+	deleted, err := service.SoftDeleteMessage(
+		ctx,
+		hostID,
+		create.Room.ID,
+		message.ChatSeq,
+		deleteKey,
+	)
+	if err != nil {
+		t.Fatalf("SoftDeleteMessage() error = %v", err)
+	}
+	if deleted.ModerationStatus != "redacted" || deleted.Text != "" || deleted.ChatSeq != 1 {
+		t.Fatalf("SoftDeleteMessage() = %#v", deleted)
+	}
+	history, err = service.Messages(ctx, playerID, create.Room.ID, nil, 30)
+	if err != nil || len(history.Items) != 0 {
+		t.Fatalf("Messages(after soft delete) = %d, %v", len(history.Items), err)
+	}
+	_, err = service.SoftDeleteMessage(
+		ctx,
+		playerID,
+		create.Room.ID,
+		message.ChatSeq,
+		integrationKey(),
+	)
+	if !hasRoomAppCode(err, "MESSAGE_NOT_FOUND") {
+		t.Fatalf("SoftDeleteMessage(non-author) error = %v", err)
+	}
+	softReplay, err := service.SoftDeleteMessage(
+		ctx,
+		hostID,
+		create.Room.ID,
+		message.ChatSeq,
+		deleteKey,
+	)
+	if err != nil {
+		t.Fatalf("SoftDeleteMessage(replay) error = %v", err)
+	}
+	if softReplay.MessageID != deleted.MessageID || softReplay.Text != "" {
+		t.Fatalf("SoftDeleteMessage(replay) = %#v", replay)
+	}
+	var persisted struct {
+		ModerationStatus string
+		DeletedAt        sql.NullTime
+	}
+	if err := db.SQL().QueryRow(`
+SELECT moderation_status, deleted_at
+FROM room_messages
+WHERE room_id = ? AND chat_seq = ?
+`, create.Room.ID, message.ChatSeq).Scan(&persisted.ModerationStatus, &persisted.DeletedAt); err != nil {
+		t.Fatalf("query soft-deleted message: %v", err)
+	}
+	if persisted.ModerationStatus != "redacted" || !persisted.DeletedAt.Valid {
+		t.Fatalf("persisted soft delete = %#v", persisted)
 	}
 	if _, err := db.SQL().Exec(`
 INSERT INTO user_sanctions (

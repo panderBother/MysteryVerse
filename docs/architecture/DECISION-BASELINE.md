@@ -30,7 +30,7 @@
 | ADR-003 | 纯 26 字符 ULID | Accepted | DB/API 已明确 26 字符 ULID；原示例是文档缺陷，已统一 | 所有 Schema、迁移和 DTO 必须遵守 |
 | ADR-004 | `event_seq` 与 `state_version` 分离 | Accepted | Realtime R1 已确认权威事件和规则状态双序号语义；R2 契约已冻结 | Go 事件持久化与发布按 R3 验收；GATE-GAMESTATE 仍不通过 |
 | ADR-005 | 独立暂停/恢复控制命令 | Accepted | Realtime R1 已确认独立命令、幂等和 state_version 控制；R2 请求体已冻结 | HTTP/Timer 实现和 E2E 仍待 R3+ |
-| ADR-006 | 等待房聊天进入 MVP | Accepted | Realtime R1 已确认 `room_chat` 独立流和降级边界；R2 契约已冻结 | Go 广播和聊天 UI 仍待 R3/R4 |
+| ADR-006 | 等待房聊天进入 MVP | Accepted | Realtime R1 已确认 `room_chat` 独立流和降级边界；R2 契约已冻结 | Go 广播和等待房聊天 UI 已本地 E2E；GATE-WS 与生产验收仍不通过/未完成 |
 | ADR-007 | 基础运营后台为公开 MVP 门禁 | Proposed | PRD 有后台需求，但内测/公开范围及最小权限方案待确认 | 阻塞公开 MVP，不阻塞私有剧本杀内测 |
 | ADR-008 | PlayerContext 每次重建、不持久化 | Proposed | 原始 PRD 定义 PlayerContext 实体；MVP 临时方案待确认 | 阻塞 AI DM/NPC 上下文实现；不阻塞纯规则引擎 |
 | ADR-009 | 图片与 AI 点评为 P1 异步增强 | Accepted | PRD/TECH 已明确可关闭、可降级；原 TASKS 属依赖倒置缺陷 | P1 可后置，不得阻塞 P0 |

@@ -1,6 +1,6 @@
 # MysteryVerse Playable MVP Status
 
-> 日期：2026-12-09
+> 日期：2026-12-17
 > 状态类型：Current implementation index
 > 目标：以本地可启动、多人加入、完成一局推理游戏为当前开发主线。
 > 边界：DQ-22、DQ-20、ADR-001/007/008 与 AI DM 仍为 Proposed / 未批准门禁；
@@ -44,7 +44,7 @@
 | C. 房间创建 | IMPLEMENTED | TESTED（Go HTTP/Service） | 已发布可玩剧本版本 | Demo Seed 的 MySQL/Docker 链路尚未验证 | 有剧本时可创建公开房间 | P1 | 执行 Seed + Room Smoke |
 | D. 房间加入 | IMPLEMENTED | TESTED（Go Unit/HTTP + Web 组件） | 邀请 token、房间状态、Session/CSRF | 短房间码、批量定向邀请通知和真实 MySQL/浏览器 E2E 未验证 | 房主可分享链接；玩家可匿名查看邀请、登录返回并加入 | P1 | 真实 DB/多浏览器 E2E；短房间码后续增强 |
 | E. 房间成员管理 | IMPLEMENTED | TESTED（Go + Web 交互） | 房间成员投影、房主权限 | 断线超时自动转移仍待后续 | 房主可踢人、转移房主和关闭房间 | P1 | 补充多实例/断线自动转移 |
-| F. 房间聊天 | PARTIAL | TESTED（REST + Go fanout + Web Vitest + Playwright）；WS 契约 FROZEN | 房间成员、限流、room_chat seq | R5 已完成本地验证；生产多实例与 GATE-WS NOT VERIFIED | RoomPage 快照 + 增量已接入，WS open 停用轮询，closed/retrying 恢复 REST | P2 | 生产 Realtime 验收 |
+| F. 房间聊天 | IMPLEMENTED | TESTED（REST + Go fanout + Web Vitest + Playwright）；WS 契约 FROZEN | 房间成员、限流、room_chat seq | 作者软删除已实现并集成验证；生产多实例与 GATE-WS NOT VERIFIED | RoomPage 快照 + 增量已接入，WS open 停用轮询，closed/retrying 恢复 REST | P2 | 生产 Realtime 验收 |
 | G. 玩家准备 | IMPLEMENTED | TESTED（Go + Web API） | 房间等待状态 | 无自动重连标记 | 玩家可以准备/取消准备 | P1 | 增加断线状态 |
 | H. 游戏开始 | IMPLEMENTED | TESTED（Go Service/HTTP integration） | 全员准备、角色数与玩家数一致 | Demo Seed 真实 DB 启动尚未验证 | 满足条件时房主可开局 | P2 | Docker Stack + Seed Integration |
 | I. 角色分配 | IMPLEMENTED | TESTED（Go） | 可编译剧本、席位快照 | Demo 使用公开角色档案；私密正文未绕过 AAD 门禁 | 玩家可查看自己的身份和公开目标 | P2 | Docker Stack + Seed Integration |
@@ -68,7 +68,7 @@
 | Script Catalog / Detail / Publish | IMPLEMENTED / TESTED | 列表、公开详情、草稿、版本、发布；前端详情页已接入公开投影和创建房间 |
 | Room Lifecycle | IMPLEMENTED / TESTED | 创建、加入、邀请创建/解析/撤销、退出、关闭、过期、房主迁移；真实 MySQL Integration NOT VERIFIED |
 | Room Host Management | IMPLEMENTED / TESTED | kick、transfer_host、close Service/HTTP |
-| Room Chat REST | IMPLEMENTED / TESTED | 独立 chat_seq、幂等、权限、限流 |
+| Room Chat REST | IMPLEMENTED / TESTED | 独立 chat_seq、幂等、权限、限流、作者软删除；真实 MySQL integration 与 room_chat WS E2E 通过 |
 | Game Start / Roles / Projection | IMPLEMENTED / TESTED | Go Runtime 与权限投影 |
 | Game Phases / Actions / Evidence | IMPLEMENTED / TESTED（候选协议） | entry/exit DSL、完整 reveal gate 未冻结 |
 | Voting / Settlement | IMPLEMENTED / TESTED（候选规则） | 复杂平票/阵营组合规则未冻结 |
@@ -426,3 +426,25 @@ R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链�
   可能短暂低估；TTL 和下一次 heartbeat 仍能恢复，不影响授权投影。
 - 本轮不新增 WS 事件类型、数据库迁移、DQ 或 ADR 语义；未宣称 exactly-once，
   GATE-WS 仍不通过。生产 Redis / 多实例与长时稳定性仍 `NOT VERIFIED`。
+
+---
+
+## 33. Realtime P1-GO-009 Room Chat Soft Delete
+
+### 33.1 已实现能力
+
+| 能力 | 状态 | 证据 |
+| --- | --- | --- |
+| 作者软删除 REST | IMPLEMENTED / TESTED | `POST /api/v1/rooms/{room_id}/messages/{chat_seq}/delete`；成员权限、作者-only、`MESSAGE_NOT_FOUND` 集成测试通过 |
+| 审计保留与投影 | IMPLEMENTED / TESTED | MySQL 原始内容保留，`deleted_at` + `moderation_status=redacted`；历史投影 `text=""` |
+| 幂等行为 | IMPLEMENTED / TESTED | 同一 Idempotency-Key 返回同一 redacted 投影；`chat_seq`、room/game state version 不变化 |
+| 独立 room_chat 广播 | IMPLEMENTED / VERIFIED | 真实 MySQL + Redis 8.12.2 + Go API/Runtime + Vite；双浏览器 B 发送、A 通过 WS 接收 `#1` 通过 |
+
+### 33.2 边界
+
+- MySQL 仍是唯一权威；Redis / WS 仍是提交后的 best-effort at-least-once 补偿
+  通道，不宣称 exactly-once。
+- 当前没有新增 `room.message_deleted` 实时事件；其他成员删除后的补偿依赖既有
+  REST / 快照刷新，不新增第二状态管理。
+- 本轮未修改 Contracts Schema、数据库迁移、DQ 或 ADR 语义。
+- GATE-WS 仍未通过；生产 Redis / 多实例和长时稳定性仍 `NOT VERIFIED`。

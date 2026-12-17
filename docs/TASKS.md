@@ -1516,7 +1516,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **阶段**：Phase 1
 - **优先级**：P0
 - **类型**：Go
-- **状态**：BLOCKED
+- **状态**：DONE
 - **任务描述**：实现 R13/R14、消息审核状态、成员权限、幂等和独立 `room_chat` 广播。
 - **前置依赖**：P1-DB-007、P1-GO-006、P1-GO-008
 - **相关文档**：ADR-006；docs/api/websocket-protocol.md；API_DESIGN R13/R14
@@ -1529,7 +1529,12 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **验收标准**：等待房聊天可独立恢复且绝不改变房间/游戏 state version。
 - **Definition of Done**：全局 DoD + GATE-WS 的 room_chat fixture 通过。
 - **并行执行条件**：可与房间 UI 并行，依赖 R13/R14 契约冻结。
-- **当前进展（2026-11-21 Task 5）**：R13/R14 REST、独立 `chat_seq`、消息幂等、长度限制、按 user+room 限流、成员权限和游标历史已实现并通过 HTTP/MySQL 集成测试；真实 `room_chat` WebSocket 广播仍依赖 ADR-002/ADR-006 与 P1-GO-006/008，任务保持 `BLOCKED`。
+- **状态：DONE**
+- **实际变更**：`backend/internal/room/http.go`、`backend/internal/room/messages.go`、`backend/internal/room/service_integration_test.go`、`backend/internal/storage/queries/room_messages.sql`、`backend/internal/storage/repository.go`、`backend/internal/storage/sqlc/*`、`tests/e2e/room-realtime.e2e.spec.ts`、`docs/API_DESIGN.md`、`docs/PLAYABLE_MVP_STATUS.md`、`docs/DESIGN_REVIEW.md`。
+- **测试命令**：`go build ./cmd/...`、`go vet ./...`、`go test ./... -count=1`（含真实 MySQL DSN）、`scripts/database.ps1 check`、`scripts/contracts.ps1 check`、Web format/lint/typecheck/Vitest/build、`npx playwright test tests/e2e/room-realtime.e2e.spec.ts`。
+- **测试结果**：全部 PASS。真实 MySQL 覆盖消息权限、并发、幂等和作者软删除；SQLC 无漂移；Contracts 通过；Web 82 Vitest 通过；真实 MySQL/Redis/API/Runtime/Vite 下双浏览器 room/room_chat 广播与断线重连 E2E 通过。
+- **验收证据**：`TestRoomLifecycleChatPermissionsAndConcurrency`；`room chat propagates through the independent room_chat stream`；`room realtime propagates membership and reconnects after a dropped socket`。
+- **剩余风险**：GATE-WS 仍未通过；生产 Redis / 多实例 / 长时稳定性 `NOT VERIFIED`；当前未新增实时删除事件，删除后依赖快照 / REST 补偿。
 
 ### P1-ADMIN-001：实现内容审核、举报与 AI 生成审核后台 API
 

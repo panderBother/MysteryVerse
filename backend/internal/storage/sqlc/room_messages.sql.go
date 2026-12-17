@@ -109,6 +109,41 @@ func (q *Queries) CreateRoomMessage(ctx context.Context, arg CreateRoomMessagePa
 	return result.RowsAffected()
 }
 
+const getRoomMessageByChatSeq = `-- name: GetRoomMessageByChatSeq :one
+SELECT id, room_id, chat_seq, sender_user_id, client_message_id, message_type, content_text, content_hash, moderation_status, deleted_at, sent_at, created_at, event_id, idempotency_key_hash, schema_version
+FROM room_messages
+WHERE room_id = ?
+  AND chat_seq = ?
+`
+
+type GetRoomMessageByChatSeqParams struct {
+	RoomID  string `json:"room_id"`
+	ChatSeq uint64 `json:"chat_seq"`
+}
+
+func (q *Queries) GetRoomMessageByChatSeq(ctx context.Context, arg GetRoomMessageByChatSeqParams) (RoomMessage, error) {
+	row := q.queryRow(ctx, q.getRoomMessageByChatSeqStmt, getRoomMessageByChatSeq, arg.RoomID, arg.ChatSeq)
+	var i RoomMessage
+	err := row.Scan(
+		&i.ID,
+		&i.RoomID,
+		&i.ChatSeq,
+		&i.SenderUserID,
+		&i.ClientMessageID,
+		&i.MessageType,
+		&i.ContentText,
+		&i.ContentHash,
+		&i.ModerationStatus,
+		&i.DeletedAt,
+		&i.SentAt,
+		&i.CreatedAt,
+		&i.EventID,
+		&i.IdempotencyKeyHash,
+		&i.SchemaVersion,
+	)
+	return i, err
+}
+
 const getRoomMessageByClientMessageID = `-- name: GetRoomMessageByClientMessageID :one
 SELECT id, room_id, chat_seq, sender_user_id, client_message_id, message_type, content_text, content_hash, moderation_status, deleted_at, sent_at, created_at, event_id, idempotency_key_hash, schema_version
 FROM room_messages
@@ -125,6 +160,35 @@ type GetRoomMessageByClientMessageIDParams struct {
 
 func (q *Queries) GetRoomMessageByClientMessageID(ctx context.Context, arg GetRoomMessageByClientMessageIDParams) (RoomMessage, error) {
 	row := q.queryRow(ctx, q.getRoomMessageByClientMessageIDStmt, getRoomMessageByClientMessageID, arg.RoomID, arg.SenderUserID, arg.ClientMessageID)
+	var i RoomMessage
+	err := row.Scan(
+		&i.ID,
+		&i.RoomID,
+		&i.ChatSeq,
+		&i.SenderUserID,
+		&i.ClientMessageID,
+		&i.MessageType,
+		&i.ContentText,
+		&i.ContentHash,
+		&i.ModerationStatus,
+		&i.DeletedAt,
+		&i.SentAt,
+		&i.CreatedAt,
+		&i.EventID,
+		&i.IdempotencyKeyHash,
+		&i.SchemaVersion,
+	)
+	return i, err
+}
+
+const getRoomMessageByID = `-- name: GetRoomMessageByID :one
+SELECT id, room_id, chat_seq, sender_user_id, client_message_id, message_type, content_text, content_hash, moderation_status, deleted_at, sent_at, created_at, event_id, idempotency_key_hash, schema_version
+FROM room_messages
+WHERE id = ?
+`
+
+func (q *Queries) GetRoomMessageByID(ctx context.Context, id string) (RoomMessage, error) {
+	row := q.queryRow(ctx, q.getRoomMessageByIDStmt, getRoomMessageByID, id)
 	var i RoomMessage
 	err := row.Scan(
 		&i.ID,
@@ -236,4 +300,34 @@ func (q *Queries) ListRoomMessagesBefore(ctx context.Context, arg ListRoomMessag
 		return nil, err
 	}
 	return items, nil
+}
+
+const softDeleteRoomMessage = `-- name: SoftDeleteRoomMessage :execrows
+UPDATE room_messages
+SET deleted_at = ?,
+    moderation_status = 'redacted'
+WHERE room_id = ?
+  AND chat_seq = ?
+  AND sender_user_id = ?
+  AND deleted_at IS NULL
+`
+
+type SoftDeleteRoomMessageParams struct {
+	DeletedAt    sql.NullTime `json:"deleted_at"`
+	RoomID       string       `json:"room_id"`
+	ChatSeq      uint64       `json:"chat_seq"`
+	SenderUserID string       `json:"sender_user_id"`
+}
+
+func (q *Queries) SoftDeleteRoomMessage(ctx context.Context, arg SoftDeleteRoomMessageParams) (int64, error) {
+	result, err := q.exec(ctx, q.softDeleteRoomMessageStmt, softDeleteRoomMessage,
+		arg.DeletedAt,
+		arg.RoomID,
+		arg.ChatSeq,
+		arg.SenderUserID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }

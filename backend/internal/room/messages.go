@@ -201,6 +201,126 @@ func (s *Service) SendMessage(
 	return result, nil
 }
 
+// SoftDeleteMessage removes the actor's own waiting-room message from all
+// member-visible history while preserving the MySQL audit row. chat_seq is
+// immutable and this operation never changes room/game state versions.
+func (s *Service) SoftDeleteMessage(
+	ctx context.Context,
+	actorUserID string,
+	roomID string,
+	chatSeq uint64,
+	idempotencyKey string,
+) (MessageView, error) {
+	if idempotencyKey == "" {
+		return MessageView{}, validationError("Idempotency-Key is required")
+	}
+	if err := id.Validate(roomID); err != nil {
+		return MessageView{}, roomNotFoundError()
+	}
+	if chatSeq == 0 {
+		return MessageView{}, validationError("chat_seq must be a positive integer")
+	}
+
+	actorScope := "user:" + actorUserID
+	requestHash := hashJSON(map[string]any{
+		"room_id":  roomID,
+		"chat_seq": chatSeq,
+	})
+
+	var view MessageView
+	err := s.repo.WithTransaction(ctx, func(ctx context.Context, tx storage.Repository) error {
+		roomRecord, err := tx.GetGameRoomForUpdate(ctx, roomID)
+		if err != nil {
+			return mapRoomStorageError(err)
+		}
+		if isClosedStatus(roomRecord.Status) {
+			return roomClosedError()
+		}
+
+		record, replay, err := s.idempotency(
+			ctx,
+			tx,
+			"room.message.delete",
+			actorScope,
+			idempotencyKey,
+			requestHash,
+		)
+		if err != nil {
+			return err
+		}
+		if replay {
+			if !record.ResourceID.Valid {
+				return apperror.New(
+					"IDEMPOTENCY_CONFLICT",
+					"The completed idempotency record has no room message resource.",
+					false,
+					nil,
+				)
+			}
+			message, err := tx.GetRoomMessageByID(ctx, record.ResourceID.String)
+			if err != nil {
+				return mapRoomStorageError(err)
+			}
+			view, err = s.messageView(ctx, tx, message)
+			return err
+		}
+
+		message, err := tx.GetRoomMessageByChatSeq(ctx, sqlc.GetRoomMessageByChatSeqParams{
+			RoomID:  roomID,
+			ChatSeq: chatSeq,
+		})
+		if err != nil {
+			if isStorageCode(err, database.CodeNotFound) {
+				return apperror.New(
+					"MESSAGE_NOT_FOUND",
+					"The message does not exist or cannot be deleted by this user.",
+					false,
+					nil,
+				)
+			}
+			return mapRoomStorageError(err)
+		}
+		if message.SenderUserID != actorUserID {
+			return apperror.New(
+				"MESSAGE_NOT_FOUND",
+				"The message does not exist or cannot be deleted by this user.",
+				false,
+				nil,
+			)
+		}
+
+		deletedAt := s.now().UTC()
+		if err := tx.SoftDeleteRoomMessage(ctx, sqlc.SoftDeleteRoomMessageParams{
+			DeletedAt:    sql.NullTime{Time: deletedAt, Valid: true},
+			RoomID:       roomID,
+			ChatSeq:      chatSeq,
+			SenderUserID: actorUserID,
+		}); err != nil {
+			return mapRoomStorageError(err)
+		}
+		message.DeletedAt = sql.NullTime{Time: deletedAt, Valid: true}
+		message.ModerationStatus = "redacted"
+		view, err = s.messageView(ctx, tx, message)
+		if err != nil {
+			return err
+		}
+
+		if err := tx.CompleteIdempotencyRecord(ctx, sqlc.CompleteIdempotencyRecordParams{
+			ResponseStatus: sql.NullInt16{Int16: 200, Valid: true},
+			ResourceType:   sql.NullString{String: "room_message", Valid: true},
+			ResourceID:     sql.NullString{String: message.ID, Valid: true},
+			ID:             record.ID,
+		}); err != nil {
+			return mapRoomStorageError(err)
+		}
+		return nil
+	})
+	if err != nil {
+		return MessageView{}, err
+	}
+	return view, nil
+}
+
 func (s *Service) Messages(
 	ctx context.Context,
 	actorUserID string,
@@ -317,6 +437,9 @@ func (s *Service) messageView(
 	profile, err := repo.GetUserProfile(ctx, message.SenderUserID)
 	if err != nil {
 		return MessageView{}, mapRoomStorageError(err)
+	}
+	if message.DeletedAt.Valid || message.ModerationStatus == "redacted" {
+		message.ContentText = ""
 	}
 	return MessageView{
 		MessageID: message.ID,

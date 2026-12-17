@@ -264,8 +264,14 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getRoomMemberForUpdateStmt, err = db.PrepareContext(ctx, getRoomMemberForUpdate); err != nil {
 		return nil, fmt.Errorf("error preparing query GetRoomMemberForUpdate: %w", err)
 	}
+	if q.getRoomMessageByChatSeqStmt, err = db.PrepareContext(ctx, getRoomMessageByChatSeq); err != nil {
+		return nil, fmt.Errorf("error preparing query GetRoomMessageByChatSeq: %w", err)
+	}
 	if q.getRoomMessageByClientMessageIDStmt, err = db.PrepareContext(ctx, getRoomMessageByClientMessageID); err != nil {
 		return nil, fmt.Errorf("error preparing query GetRoomMessageByClientMessageID: %w", err)
+	}
+	if q.getRoomMessageByIDStmt, err = db.PrepareContext(ctx, getRoomMessageByID); err != nil {
+		return nil, fmt.Errorf("error preparing query GetRoomMessageByID: %w", err)
 	}
 	if q.getRoomMessageByIdempotencyKeyStmt, err = db.PrepareContext(ctx, getRoomMessageByIdempotencyKey); err != nil {
 		return nil, fmt.Errorf("error preparing query GetRoomMessageByIdempotencyKey: %w", err)
@@ -488,6 +494,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.setScriptUnlistedStmt, err = db.PrepareContext(ctx, setScriptUnlisted); err != nil {
 		return nil, fmt.Errorf("error preparing query SetScriptUnlisted: %w", err)
+	}
+	if q.softDeleteRoomMessageStmt, err = db.PrepareContext(ctx, softDeleteRoomMessage); err != nil {
+		return nil, fmt.Errorf("error preparing query SoftDeleteRoomMessage: %w", err)
 	}
 	if q.softDeleteScriptStmt, err = db.PrepareContext(ctx, softDeleteScript); err != nil {
 		return nil, fmt.Errorf("error preparing query SoftDeleteScript: %w", err)
@@ -978,9 +987,19 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getRoomMemberForUpdateStmt: %w", cerr)
 		}
 	}
+	if q.getRoomMessageByChatSeqStmt != nil {
+		if cerr := q.getRoomMessageByChatSeqStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getRoomMessageByChatSeqStmt: %w", cerr)
+		}
+	}
 	if q.getRoomMessageByClientMessageIDStmt != nil {
 		if cerr := q.getRoomMessageByClientMessageIDStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getRoomMessageByClientMessageIDStmt: %w", cerr)
+		}
+	}
+	if q.getRoomMessageByIDStmt != nil {
+		if cerr := q.getRoomMessageByIDStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getRoomMessageByIDStmt: %w", cerr)
 		}
 	}
 	if q.getRoomMessageByIdempotencyKeyStmt != nil {
@@ -1353,6 +1372,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing setScriptUnlistedStmt: %w", cerr)
 		}
 	}
+	if q.softDeleteRoomMessageStmt != nil {
+		if cerr := q.softDeleteRoomMessageStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing softDeleteRoomMessageStmt: %w", cerr)
+		}
+	}
 	if q.softDeleteScriptStmt != nil {
 		if cerr := q.softDeleteScriptStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing softDeleteScriptStmt: %w", cerr)
@@ -1612,7 +1636,9 @@ type Queries struct {
 	getPublicScriptDetailStmt               *sql.Stmt
 	getReportStmt                           *sql.Stmt
 	getRoomMemberForUpdateStmt              *sql.Stmt
+	getRoomMessageByChatSeqStmt             *sql.Stmt
 	getRoomMessageByClientMessageIDStmt     *sql.Stmt
+	getRoomMessageByIDStmt                  *sql.Stmt
 	getRoomMessageByIdempotencyKeyStmt      *sql.Stmt
 	getRuleTemplateByIDStmt                 *sql.Stmt
 	getRuleTemplateForGameStmt              *sql.Stmt
@@ -1687,6 +1713,7 @@ type Queries struct {
 	setScriptActiveDraftVersionStmt         *sql.Stmt
 	setScriptPublishedVersionStmt           *sql.Stmt
 	setScriptUnlistedStmt                   *sql.Stmt
+	softDeleteRoomMessageStmt               *sql.Stmt
 	softDeleteScriptStmt                    *sql.Stmt
 	summarizeGameHistoryByUserStmt          *sql.Stmt
 	supersedeActiveScriptPublicationsStmt   *sql.Stmt
@@ -1801,7 +1828,9 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getPublicScriptDetailStmt:               q.getPublicScriptDetailStmt,
 		getReportStmt:                           q.getReportStmt,
 		getRoomMemberForUpdateStmt:              q.getRoomMemberForUpdateStmt,
+		getRoomMessageByChatSeqStmt:             q.getRoomMessageByChatSeqStmt,
 		getRoomMessageByClientMessageIDStmt:     q.getRoomMessageByClientMessageIDStmt,
+		getRoomMessageByIDStmt:                  q.getRoomMessageByIDStmt,
 		getRoomMessageByIdempotencyKeyStmt:      q.getRoomMessageByIdempotencyKeyStmt,
 		getRuleTemplateByIDStmt:                 q.getRuleTemplateByIDStmt,
 		getRuleTemplateForGameStmt:              q.getRuleTemplateForGameStmt,
@@ -1876,6 +1905,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		setScriptActiveDraftVersionStmt:         q.setScriptActiveDraftVersionStmt,
 		setScriptPublishedVersionStmt:           q.setScriptPublishedVersionStmt,
 		setScriptUnlistedStmt:                   q.setScriptUnlistedStmt,
+		softDeleteRoomMessageStmt:               q.softDeleteRoomMessageStmt,
 		softDeleteScriptStmt:                    q.softDeleteScriptStmt,
 		summarizeGameHistoryByUserStmt:          q.summarizeGameHistoryByUserStmt,
 		supersedeActiveScriptPublicationsStmt:   q.supersedeActiveScriptPublicationsStmt,

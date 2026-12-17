@@ -49,6 +49,7 @@ func (h *Handler) RegisterRoutes(r chi.Router, auth *identity.Handler) {
 			writes.Post("/api/v1/rooms/{room_id}/ready", h.ready)
 			writes.Post("/api/v1/rooms/{room_id}/host-actions", h.hostAction)
 			writes.Post("/api/v1/rooms/{room_id}/messages", h.sendMessage)
+			writes.Post("/api/v1/rooms/{room_id}/messages/{chat_seq}/delete", h.deleteMessage)
 		})
 	})
 }
@@ -240,6 +241,36 @@ func (h *Handler) sendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpjson.WriteSuccess(w, r, http.StatusOK, result, result.Replay)
+}
+
+func (h *Handler) deleteMessage(w http.ResponseWriter, r *http.Request) {
+	session, ok := identity.SessionFromContext(r.Context())
+	if !ok {
+		httpjson.WriteError(w, r, apperror.New("AUTH_REQUIRED", "Authentication is required.", false, nil))
+		return
+	}
+	chatSeq, err := strconv.ParseUint(chi.URLParam(r, "chat_seq"), 10, 64)
+	if err != nil || chatSeq == 0 {
+		httpjson.WriteError(w, r, validationError("chat_seq must be a positive integer"))
+		return
+	}
+	var input struct{}
+	if err := httpjson.DecodeJSON(w, r, &input); err != nil {
+		httpjson.WriteError(w, r, err)
+		return
+	}
+	message, err := h.service.SoftDeleteMessage(
+		r.Context(),
+		session.UserID,
+		chi.URLParam(r, "room_id"),
+		chatSeq,
+		strings.TrimSpace(r.Header.Get("Idempotency-Key")),
+	)
+	if err != nil {
+		httpjson.WriteError(w, r, err)
+		return
+	}
+	httpjson.WriteSuccess(w, r, http.StatusOK, message, false)
 }
 
 func (h *Handler) messages(w http.ResponseWriter, r *http.Request) {

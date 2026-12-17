@@ -306,7 +306,7 @@ DQ-18/DQ-19 已批准并落地 Schema Registry 与内部安全基础；Tool trus
 Task 5 已实现的浏览器 operation：
 
 - 用户：U01、U02、U03、U04、U05。
-- 房间：R01、R02、R03、R04、R05、R06、R10 的 `close/transfer_host/kick`、R12、R13、R14。
+- 房间：R01、R02、R03、R04、R05、R06、R10 的 `close/transfer_host/kick`、R12、R13、R14、R14B。
 - 私人/邀请房创建时返回一次性邀请 token，供 R04 `invitation_token` 使用。
 
 本任务未实现 U06、R07、R08、R09、R11 以及真实 WebSocket `room_chat` 广播；这些 operation 在相应依赖和门禁通过前不得由前端假定可用。
@@ -394,6 +394,7 @@ deadline 可触发推进。客户端不能提交阶段序号、事件、身份�
 | R12 | GET | `/api/v1/rooms/{room_id}/events` | 房间事件补偿 | `room_member` |
 | R13 | GET | `/api/v1/rooms/{room_id}/messages` | 等待房聊天历史 | `room_member` |
 | R14 | POST | `/api/v1/rooms/{room_id}/messages` | 发送等待房消息 | `room_member` |
+| R14B | POST | `/api/v1/rooms/{room_id}/messages/{chat_seq}/delete` | 作者软删除等待房消息 | `room_member`（作者） |
 
 ### 3.4 游戏通用
 
@@ -1068,6 +1069,18 @@ deadline 可触发推进。客户端不能提交阶段序号、事件、身份�
 - 权限规则：消息写入 `room_messages`；不得写 `game_events`，不得伪造 `game_id`。
 - 错误码：`ROOM_NOT_FOUND`、`NOT_ROOM_MEMBER`、`ROOM_CLOSED`、`MUTED`、`MESSAGE_TOO_LONG`、`RATE_LIMITED`。
 - 幂等性：`Idempotency-Key` 必需；`room_id + sender_user_id + client_message_id` 唯一。
+
+#### R14B 作者软删除等待房消息
+
+- 方法与 URL：`POST /api/v1/rooms/{room_id}/messages/{chat_seq}/delete`
+- 鉴权/权限：`room_member`，且必须是该 `chat_seq` 的发送者。
+- 请求字段：空 JSON 对象；Path `room_id`、`chat_seq`。
+- 请求示例：`POST /api/v1/rooms/01J9Z3K4M7Q2R8T5V6W1X80000/messages/18/delete`
+- 响应结构：软删除后的 `message`；`text` 必须为空，`moderation_status=redacted`。
+- 响应示例：`{"data":{"message_id":"01J9Z3K4M7Q2R8T5V6W1X90000","event_id":"01J9Z3K4M7Q2R8T5V6W1XA0000","sender":{"user_id":"01J9Z3K4M7Q2R8T5V6W1X50000"},"text":"","chat_seq":18,"sent_at":"2026-11-21T10:00:00Z","moderation_status":"redacted"}}`
+- 权限规则：只软删除 `room_messages`；保留 MySQL 审计行；不修改 `room_events.seq`、`room_messages.chat_seq` 或游戏状态。
+- 错误码：`ROOM_NOT_FOUND`、`NOT_ROOM_MEMBER`、`ROOM_CLOSED`、`MESSAGE_NOT_FOUND`。
+- 幂等性：`Idempotency-Key` 必需；重复删除返回同一 redacted 投影。
 
 ### 5.2 游戏通用
 

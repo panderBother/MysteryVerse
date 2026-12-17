@@ -2083,3 +2083,49 @@ and exactly-once is not claimed.
 | GATE-GAMESTATE | Not affected; authoritative state semantics unchanged |
 | Exactly-once | Not claimed |
 | Production Realtime | NOT VERIFIED |
+
+---
+
+## 32. P1-GO-009 Room Chat Soft Delete Boundary Review
+
+### 32.1 Implementation Conclusion
+
+Waiting-room chat now supports author-only soft delete without changing chat
+ordering or authoritative room state:
+
+- The endpoint is
+  `POST /api/v1/rooms/{room_id}/messages/{chat_seq}/delete`.
+- Authentication, active room membership, author-only authorization,
+  idempotency, and missing-message handling are enforced by the Go room
+  service. MySQL integration tests cover these paths.
+- A successful delete sets `deleted_at` and `moderation_status="redacted"`.
+  The original MySQL row and content remain available for audit, while room
+  message history projects the text as empty.
+- The operation does not mutate `room_messages.chat_seq`, `room_events.seq`,
+  room state, or game state versions. Repeated deletion with the same
+  idempotency key is idempotent.
+- The existing `RoomMessage` DTO and redacted projection are reused; no new
+  contract DTO or database migration is introduced.
+- The existing independent `room_chat` WebSocket propagation passed a real
+  two-browser Playwright test with MySQL, Redis 8.12.2, Go API/Runtime, and
+  Vite.
+
+### 32.2 Boundary
+
+MySQL remains the sole authority for chat history and deletion facts. Redis and
+WebSocket remain commit-after, best-effort at-least-once compensation channels;
+exactly-once is not claimed. No realtime deletion event was added in this step;
+other clients recover through existing REST/snapshot compensation paths. Room
+chat rate limits, cursor history, and independent `chat_seq` semantics remain
+unchanged.
+
+### 32.3 Gate and Risk
+
+| Item | Conclusion |
+| --- | --- |
+| ADR-002 / 004 / 005 / 006 | Unchanged and remain Accepted |
+| DQ / Proposed ADR | Unchanged |
+| Contracts / database migration | No schema or frozen contract change |
+| GATE-WS | Still not passed |
+| Production Realtime | NOT VERIFIED; production Redis, multi-instance, and long-run stability remain open |
+| Deletion realtime event | Not implemented; snapshot / REST compensation only |

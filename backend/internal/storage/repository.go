@@ -221,6 +221,9 @@ type Repository interface {
 		ctx context.Context,
 		params sqlc.GetRoomMessageByIdempotencyKeyParams,
 	) (sqlc.RoomMessage, error)
+	GetRoomMessageByID(ctx context.Context, id string) (sqlc.RoomMessage, error)
+	GetRoomMessageByChatSeq(ctx context.Context, params sqlc.GetRoomMessageByChatSeqParams) (sqlc.RoomMessage, error)
+	SoftDeleteRoomMessage(ctx context.Context, params sqlc.SoftDeleteRoomMessageParams) error
 	CreateRoomMessage(ctx context.Context, params sqlc.CreateRoomMessageParams) error
 	ListRoomMessagesBefore(
 		ctx context.Context,
@@ -1319,6 +1322,30 @@ func (r *MySQLRepository) GetRoomMessageByIdempotencyKey(
 ) (sqlc.RoomMessage, error) {
 	message, err := r.queries.GetRoomMessageByIdempotencyKey(ctx, params)
 	return message, database.MapError(err)
+}
+
+func (r *MySQLRepository) GetRoomMessageByID(
+	ctx context.Context,
+	id string,
+) (sqlc.RoomMessage, error) {
+	message, err := r.queries.GetRoomMessageByID(ctx, id)
+	return message, database.MapError(err)
+}
+
+func (r *MySQLRepository) GetRoomMessageByChatSeq(
+	ctx context.Context,
+	params sqlc.GetRoomMessageByChatSeqParams,
+) (sqlc.RoomMessage, error) {
+	message, err := r.queries.GetRoomMessageByChatSeq(ctx, params)
+	return message, database.MapError(err)
+}
+
+func (r *MySQLRepository) SoftDeleteRoomMessage(
+	ctx context.Context,
+	params sqlc.SoftDeleteRoomMessageParams,
+) error {
+	count, err := r.queries.SoftDeleteRoomMessage(ctx, params)
+	return requireOne(count, err)
 }
 
 func (r *MySQLRepository) CreateRoomMessage(

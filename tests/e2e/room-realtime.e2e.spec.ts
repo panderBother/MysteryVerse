@@ -117,3 +117,55 @@ test("room realtime propagates membership and reconnects after a dropped socket"
 
   await contextB.close();
 });
+
+test("room chat propagates through the independent room_chat stream", async ({
+  page,
+  browser,
+}) => {
+  test.setTimeout(120_000);
+  await trackRoomWebSockets(page);
+
+  await registerViaUi(page, "聊天房主");
+  await page.getByRole("button", { name: "创建房间" }).first().click();
+  await expect(page).toHaveURL(/\/rooms\/[0-9A-HJKMNP-TV-Z]{26}$/);
+  const roomID = page.url().split("/").at(-1)!;
+
+  await page.getByRole("button", { name: "生成邀请链接" }).click();
+  const inviteCode = page.locator("code").filter({ hasText: "/invite/" });
+  await expect(inviteCode).toHaveCount(1);
+  const inviteURL = (await inviteCode.textContent())!.trim();
+
+  const contextB = await browser.newContext();
+  const pageB = await contextB.newPage();
+  await trackRoomWebSockets(pageB);
+  await registerViaUi(pageB, "聊天玩家");
+  await pageB.goto(inviteURL);
+  await pageB.getByRole("button", { name: "确认加入" }).click();
+  await expect(pageB).toHaveURL(new RegExp(`/rooms/${roomID}$`));
+
+  // Waiting for B to appear through room events also proves both pages have an
+  // open authorized connection before the independent chat stream is tested.
+  await expect(
+    page.getByRole("main").getByText("聊天玩家", { exact: true }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect
+    .poll(() => openRealtimeSockets(pageB), { timeout: 15_000 })
+    .toBeGreaterThanOrEqual(1);
+
+  await pageB.getByLabel("聊天消息").fill("实时广播你好");
+  await pageB.getByRole("button", { name: "发送消息" }).click();
+
+  // Messages polling is disabled while room realtime is open, so the host UI
+  // rendering the message proves R14 -> MySQL commit -> Redis -> room_chat WS.
+  await expect(
+    page.getByRole("main").getByText("实时广播你好", { exact: true }),
+  ).toBeVisible({ timeout: 15_000 });
+  await expect(
+    page.getByRole("main").getByText("#1", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    pageB.getByRole("main").getByText("实时广播你好", { exact: true }),
+  ).toBeVisible();
+
+  await contextB.close();
+});

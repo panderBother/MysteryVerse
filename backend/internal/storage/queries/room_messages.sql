@@ -43,6 +43,26 @@ INSERT INTO room_messages (
     ?
 );
 
+-- name: GetRoomMessageByID :one
+SELECT *
+FROM room_messages
+WHERE id = ?;
+
+-- name: GetRoomMessageByChatSeq :one
+SELECT *
+FROM room_messages
+WHERE room_id = ?
+  AND chat_seq = ?;
+
+-- name: SoftDeleteRoomMessage :execrows
+UPDATE room_messages
+SET deleted_at = ?,
+    moderation_status = 'redacted'
+WHERE room_id = ?
+  AND chat_seq = ?
+  AND sender_user_id = ?
+  AND deleted_at IS NULL;
+
 -- name: ListRoomMessagesBefore :many
 SELECT *
 FROM room_messages
