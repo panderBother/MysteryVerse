@@ -9,7 +9,7 @@
 > 心跳/背压、授权连接注册表、Redis push bridge、Room Runtime 与
 > StartCoordinator direct room event fanout；RoomPage room/room_chat 与
 > GamePage game Web reducer 已接入，真实 MySQL/Redis/API/GamePage 重连 E2E
-> 已验证；R5 已完成本地双实例、Session 撤销、人为 seq gap 与权限补偿 E2E；R7 已提供 Game 大快照优先 HTTP 路径；R8 已提供 AI progress/stream 的授权 ticket、viewer 级 publisher、WS 订阅/snapshot 和 Web reducer 本地候选；R9 已提供 Go Agent Run progress bridge 本地候选；R10 已提供最小授权 Agent Run 业务调用链和 ticket 授权。GATE-WS 未通过；AI Run 持久化、生产多实例仍 NOT VERIFIED。
+> 已验证；R5 已完成本地双实例、Session 撤销、人为 seq gap 与权限补偿 E2E；R7 已提供 Game 大快照优先 HTTP 路径；R8 已提供 AI progress/stream 的授权 ticket、viewer 级 publisher、WS 订阅/snapshot 和 Web reducer 本地候选；R9 已提供 Go Agent Run progress bridge 本地候选；R10 已提供最小授权 Agent Run 业务调用链和 ticket 授权；R11 已提供 Agent Run ownership MySQL 持久化和重启/跨进程授权恢复。GATE-WS 未通过；生产多实例仍 NOT VERIFIED。
 
 ## 1. 状态定义
 
@@ -522,3 +522,24 @@ R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链�
 - AI Run 持久化（`mv_ai.agent_runs`）、多实例归属共享、OpenAPI 契约更新、
   Playwright AI E2E 仍 `NOT IMPLEMENTED`。
 - GATE-WS / GATE-AI 继续 `NOT PASSED`；生产部署仍 `NOT VERIFIED`。
+
+---
+
+## 37. Realtime R11 Agent Run Ownership Persistence
+
+### 37.1 已实现能力
+
+| 能力 | 状态 | 证据 |
+| --- | --- | --- |
+| Ownership 持久化 | IMPLEMENTED / TESTED | `go_ai_run_owners` 新表；`StartAgentRun` 插入 ownership 并在 terminal 后更新 status |
+| 启动时恢复 | IMPLEMENTED / TESTED | `LoadActiveRuns` 恢复 `queued|running` 归属到进程缓存；单测 PASS |
+| 跨进程授权回退 | IMPLEMENTED / TESTED | `AuthorizeAIJob/Stream` 缓存 miss 时查 MySQL；单测 PASS |
+| 终端状态写回 | IMPLEMENTED / TESTED | succeeded/failed 状态在 bridge 完成后写回；单测 PASS |
+| SQLC 代码生成 | IMPLEMENTED | `ai_runs.sql` 查询 + `sqlc generate` + Repository 方法 |
+
+### 37.2 边界
+
+- 迁移 00011 尚未在真实 MySQL 上执行（无 Docker 环境）；本地测试使用 fake store。
+- 不实现 AI Run 幂等键冲突检测；同一 Idempotency-Key 可能创建多个 ownership。
+- 不实现 ownership 清理；succeeded/failed 记录永久保留。
+- GATE-WS / GATE-AI 继续 `NOT PASSED`。

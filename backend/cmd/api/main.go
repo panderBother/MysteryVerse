@@ -106,7 +106,10 @@ func main() {
 			logger.Warn("AI client unavailable", "error", clientErr)
 		} else {
 			progressBridge := progress.New(aiClient, redisFanout)
-			aiService = ai.New(ai.NewGameProjectionAdapter(gameRuntime), progressBridge)
+			aiService = ai.New(ai.NewGameProjectionAdapter(gameRuntime), progressBridge, repository)
+			if loadErr := aiService.LoadActiveRuns(ctx); loadErr != nil {
+				logger.Warn("AI active run load failed", "error", loadErr)
+			}
 			aiHandler = ai.NewHandler(aiService)
 			logger.Info("AI agent run chain enabled")
 		}

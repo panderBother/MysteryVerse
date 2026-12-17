@@ -11,6 +11,7 @@ sql:
       - migrations/00007_game_engine.sql
       - migrations/00008_script_content_management.sql
       - migrations/00010_game_rematch.sql
+      - migrations/00011_go_ai_run_ownership.sql
     queries: internal/storage/queries
     gen:
       go:

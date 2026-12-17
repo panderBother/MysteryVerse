@@ -328,6 +328,17 @@ type GameVote struct {
 	UpdatedAt       time.Time      `json:"updated_at"`
 }
 
+type GoAiRunOwner struct {
+	AiJobID         string    `json:"ai_job_id"`
+	AiRunID         string    `json:"ai_run_id"`
+	GameSessionID   string    `json:"game_session_id"`
+	RoomID          string    `json:"room_id"`
+	RequesterUserID string    `json:"requester_user_id"`
+	Status          string    `json:"status"`
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
 type IdempotencyRecord struct {
 	ID             string           `json:"id"`
 	Scope          string           `json:"scope"`

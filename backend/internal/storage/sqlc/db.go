@@ -234,6 +234,12 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.getGameStateForUpdateStmt, err = db.PrepareContext(ctx, getGameStateForUpdate); err != nil {
 		return nil, fmt.Errorf("error preparing query GetGameStateForUpdate: %w", err)
 	}
+	if q.getGoAgentRunOwnerByJobStmt, err = db.PrepareContext(ctx, getGoAgentRunOwnerByJob); err != nil {
+		return nil, fmt.Errorf("error preparing query GetGoAgentRunOwnerByJob: %w", err)
+	}
+	if q.getGoAgentRunOwnerByRunStmt, err = db.PrepareContext(ctx, getGoAgentRunOwnerByRun); err != nil {
+		return nil, fmt.Errorf("error preparing query GetGoAgentRunOwnerByRun: %w", err)
+	}
 	if q.getIdempotencyRecordStmt, err = db.PrepareContext(ctx, getIdempotencyRecord); err != nil {
 		return nil, fmt.Errorf("error preparing query GetIdempotencyRecord: %w", err)
 	}
@@ -348,11 +354,17 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	if q.incrementInvitationUseStmt, err = db.PrepareContext(ctx, incrementInvitationUse); err != nil {
 		return nil, fmt.Errorf("error preparing query IncrementInvitationUse: %w", err)
 	}
+	if q.insertGoAgentRunOwnerStmt, err = db.PrepareContext(ctx, insertGoAgentRunOwner); err != nil {
+		return nil, fmt.Errorf("error preparing query InsertGoAgentRunOwner: %w", err)
+	}
 	if q.leaseDueOutboxEventsStmt, err = db.PrepareContext(ctx, leaseDueOutboxEvents); err != nil {
 		return nil, fmt.Errorf("error preparing query LeaseDueOutboxEvents: %w", err)
 	}
 	if q.listActiveGameViewerIDsStmt, err = db.PrepareContext(ctx, listActiveGameViewerIDs); err != nil {
 		return nil, fmt.Errorf("error preparing query ListActiveGameViewerIDs: %w", err)
+	}
+	if q.listActiveGoAgentRunOwnersStmt, err = db.PrepareContext(ctx, listActiveGoAgentRunOwners); err != nil {
+		return nil, fmt.Errorf("error preparing query ListActiveGoAgentRunOwners: %w", err)
 	}
 	if q.listActiveRoomMembersStmt, err = db.PrepareContext(ctx, listActiveRoomMembers); err != nil {
 		return nil, fmt.Errorf("error preparing query ListActiveRoomMembers: %w", err)
@@ -530,6 +542,9 @@ func Prepare(ctx context.Context, db DBTX) (*Queries, error) {
 	}
 	if q.updateGameTimerStmt, err = db.PrepareContext(ctx, updateGameTimer); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateGameTimer: %w", err)
+	}
+	if q.updateGoAgentRunOwnerStatusStmt, err = db.PrepareContext(ctx, updateGoAgentRunOwnerStatus); err != nil {
+		return nil, fmt.Errorf("error preparing query UpdateGoAgentRunOwnerStatus: %w", err)
 	}
 	if q.updateRoomMemberLeaveStmt, err = db.PrepareContext(ctx, updateRoomMemberLeave); err != nil {
 		return nil, fmt.Errorf("error preparing query UpdateRoomMemberLeave: %w", err)
@@ -937,6 +952,16 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing getGameStateForUpdateStmt: %w", cerr)
 		}
 	}
+	if q.getGoAgentRunOwnerByJobStmt != nil {
+		if cerr := q.getGoAgentRunOwnerByJobStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getGoAgentRunOwnerByJobStmt: %w", cerr)
+		}
+	}
+	if q.getGoAgentRunOwnerByRunStmt != nil {
+		if cerr := q.getGoAgentRunOwnerByRunStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing getGoAgentRunOwnerByRunStmt: %w", cerr)
+		}
+	}
 	if q.getIdempotencyRecordStmt != nil {
 		if cerr := q.getIdempotencyRecordStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing getIdempotencyRecordStmt: %w", cerr)
@@ -1127,6 +1152,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing incrementInvitationUseStmt: %w", cerr)
 		}
 	}
+	if q.insertGoAgentRunOwnerStmt != nil {
+		if cerr := q.insertGoAgentRunOwnerStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing insertGoAgentRunOwnerStmt: %w", cerr)
+		}
+	}
 	if q.leaseDueOutboxEventsStmt != nil {
 		if cerr := q.leaseDueOutboxEventsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing leaseDueOutboxEventsStmt: %w", cerr)
@@ -1135,6 +1165,11 @@ func (q *Queries) Close() error {
 	if q.listActiveGameViewerIDsStmt != nil {
 		if cerr := q.listActiveGameViewerIDsStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing listActiveGameViewerIDsStmt: %w", cerr)
+		}
+	}
+	if q.listActiveGoAgentRunOwnersStmt != nil {
+		if cerr := q.listActiveGoAgentRunOwnersStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing listActiveGoAgentRunOwnersStmt: %w", cerr)
 		}
 	}
 	if q.listActiveRoomMembersStmt != nil {
@@ -1432,6 +1467,11 @@ func (q *Queries) Close() error {
 			err = fmt.Errorf("error closing updateGameTimerStmt: %w", cerr)
 		}
 	}
+	if q.updateGoAgentRunOwnerStatusStmt != nil {
+		if cerr := q.updateGoAgentRunOwnerStatusStmt.Close(); cerr != nil {
+			err = fmt.Errorf("error closing updateGoAgentRunOwnerStatusStmt: %w", cerr)
+		}
+	}
 	if q.updateRoomMemberLeaveStmt != nil {
 		if cerr := q.updateRoomMemberLeaveStmt.Close(); cerr != nil {
 			err = fmt.Errorf("error closing updateRoomMemberLeaveStmt: %w", cerr)
@@ -1626,6 +1666,8 @@ type Queries struct {
 	getGameSessionForUpdateStmt             *sql.Stmt
 	getGameStateStmt                        *sql.Stmt
 	getGameStateForUpdateStmt               *sql.Stmt
+	getGoAgentRunOwnerByJobStmt             *sql.Stmt
+	getGoAgentRunOwnerByRunStmt             *sql.Stmt
 	getIdempotencyRecordStmt                *sql.Stmt
 	getInvitationByIDStmt                   *sql.Stmt
 	getInvitationForResolveStmt             *sql.Stmt
@@ -1664,8 +1706,10 @@ type Queries struct {
 	getUserProfileStmt                      *sql.Stmt
 	getUserStatisticsStmt                   *sql.Stmt
 	incrementInvitationUseStmt              *sql.Stmt
+	insertGoAgentRunOwnerStmt               *sql.Stmt
 	leaseDueOutboxEventsStmt                *sql.Stmt
 	listActiveGameViewerIDsStmt             *sql.Stmt
+	listActiveGoAgentRunOwnersStmt          *sql.Stmt
 	listActiveRoomMembersStmt               *sql.Stmt
 	listAuditLogsByObjectStmt               *sql.Stmt
 	listExpiredRunningGameIDsStmt           *sql.Stmt
@@ -1725,6 +1769,7 @@ type Queries struct {
 	updateGameSessionVersionStmt            *sql.Stmt
 	updateGameStateStmt                     *sql.Stmt
 	updateGameTimerStmt                     *sql.Stmt
+	updateGoAgentRunOwnerStatusStmt         *sql.Stmt
 	updateRoomMemberLeaveStmt               *sql.Stmt
 	updateRoomMemberReadyStmt               *sql.Stmt
 	updateRoomMemberRoleStmt                *sql.Stmt
@@ -1818,6 +1863,8 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getGameSessionForUpdateStmt:             q.getGameSessionForUpdateStmt,
 		getGameStateStmt:                        q.getGameStateStmt,
 		getGameStateForUpdateStmt:               q.getGameStateForUpdateStmt,
+		getGoAgentRunOwnerByJobStmt:             q.getGoAgentRunOwnerByJobStmt,
+		getGoAgentRunOwnerByRunStmt:             q.getGoAgentRunOwnerByRunStmt,
 		getIdempotencyRecordStmt:                q.getIdempotencyRecordStmt,
 		getInvitationByIDStmt:                   q.getInvitationByIDStmt,
 		getInvitationForResolveStmt:             q.getInvitationForResolveStmt,
@@ -1856,8 +1903,10 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		getUserProfileStmt:                      q.getUserProfileStmt,
 		getUserStatisticsStmt:                   q.getUserStatisticsStmt,
 		incrementInvitationUseStmt:              q.incrementInvitationUseStmt,
+		insertGoAgentRunOwnerStmt:               q.insertGoAgentRunOwnerStmt,
 		leaseDueOutboxEventsStmt:                q.leaseDueOutboxEventsStmt,
 		listActiveGameViewerIDsStmt:             q.listActiveGameViewerIDsStmt,
+		listActiveGoAgentRunOwnersStmt:          q.listActiveGoAgentRunOwnersStmt,
 		listActiveRoomMembersStmt:               q.listActiveRoomMembersStmt,
 		listAuditLogsByObjectStmt:               q.listAuditLogsByObjectStmt,
 		listExpiredRunningGameIDsStmt:           q.listExpiredRunningGameIDsStmt,
@@ -1917,6 +1966,7 @@ func (q *Queries) WithTx(tx *sql.Tx) *Queries {
 		updateGameSessionVersionStmt:            q.updateGameSessionVersionStmt,
 		updateGameStateStmt:                     q.updateGameStateStmt,
 		updateGameTimerStmt:                     q.updateGameTimerStmt,
+		updateGoAgentRunOwnerStatusStmt:         q.updateGoAgentRunOwnerStatusStmt,
 		updateRoomMemberLeaveStmt:               q.updateRoomMemberLeaveStmt,
 		updateRoomMemberReadyStmt:               q.updateRoomMemberReadyStmt,
 		updateRoomMemberRoleStmt:                q.updateRoomMemberRoleStmt,

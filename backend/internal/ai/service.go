@@ -1,7 +1,7 @@
 // Package ai provides the minimal Go-side Agent Run application service.
 // Go remains the sole authorizer and publisher; the Python runtime stays
-// non-authoritative. Run ownership is process-local and is not production
-// durable state.
+// non-authoritative. Run ownership is persisted in MySQL so realtime ticket
+// authorization survives restarts.
 package ai
 
 import (
@@ -14,6 +14,7 @@ import (
 	"github.com/mysteryverse/mysteryverse/backend/internal/contracts"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/apperror"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/id"
+	"github.com/mysteryverse/mysteryverse/backend/internal/storage/sqlc"
 )
 
 // GameAccessSource verifies that a user is an active game player and returns
@@ -38,8 +39,19 @@ type GameAccessPlayer struct {
 	UserID   string
 }
 
-// RunRecord tracks one locally initiated Agent Run for realtime ticket
-// authorization. It is process-local and intentionally small.
+// RunOwnershipStore persists and reloads Agent Run ownership records.
+type RunOwnershipStore interface {
+	InsertGoAgentRunOwner(ctx context.Context, params sqlc.InsertGoAgentRunOwnerParams) error
+	GetGoAgentRunOwnerByJob(ctx context.Context, aiJobID string) (sqlc.GoAiRunOwner, error)
+	GetGoAgentRunOwnerByRun(ctx context.Context, aiRunID string) (sqlc.GoAiRunOwner, error)
+	UpdateGoAgentRunOwnerStatus(
+		ctx context.Context,
+		params sqlc.UpdateGoAgentRunOwnerStatusParams,
+	) error
+	ListActiveGoAgentRunOwners(ctx context.Context) ([]sqlc.GoAiRunOwner, error)
+}
+
+// RunRecord tracks one Agent Run for realtime ticket authorization.
 type RunRecord struct {
 	JobID          string
 	RunID          string
@@ -63,30 +75,55 @@ type StartResult struct {
 	SchemaVersion    int            `json:"schema_version"`
 }
 
-// Service manages local Agent Run authorization and invocation.
+// Service manages Agent Run authorization, invocation and ownership.
 type Service struct {
 	access   GameAccessSource
 	bridge   *progress.Bridge
+	store    RunOwnershipStore
 	ids      id.Generator
 	mu       sync.RWMutex
 	runs     map[string]RunRecord
 	jobToRun map[string]string
 }
 
-// New creates an AI Agent Run service. Both dependencies are required.
-func New(access GameAccessSource, bridge *progress.Bridge) *Service {
+// New creates an AI Agent Run service. All dependencies are required.
+func New(access GameAccessSource, bridge *progress.Bridge, store RunOwnershipStore) *Service {
 	return &Service{
 		access:   access,
 		bridge:   bridge,
+		store:    store,
 		ids:      id.ULIDGenerator{},
 		runs:     make(map[string]RunRecord),
 		jobToRun: make(map[string]string),
 	}
 }
 
-// StartAgentRun authorizes the caller, builds a scoped AgentRequest, and
-// executes the run through the progress bridge. Viewer allowlist is
-// requester-only for R10.
+// LoadActiveRuns restores active run records from persistent storage so that
+// realtime ticket authorization works across restarts.
+func (s *Service) LoadActiveRuns(ctx context.Context) error {
+	if s == nil || s.store == nil {
+		return nil
+	}
+	records, err := s.store.ListActiveGoAgentRunOwners(ctx)
+	if err != nil {
+		return err
+	}
+	for _, record := range records {
+		s.storeRun(RunRecord{
+			JobID:          record.AiJobID,
+			RunID:          record.AiRunID,
+			GameID:         record.GameSessionID,
+			RoomID:         record.RoomID,
+			RequesterID:    record.RequesterUserID,
+			IdempotencyKey: "",
+		})
+	}
+	return nil
+}
+
+// StartAgentRun authorizes the caller, builds a scoped AgentRequest,
+// persists run ownership, and executes the run through the progress bridge.
+// Viewer allowlist is requester-only.
 func (s *Service) StartAgentRun(
 	ctx context.Context,
 	actorUserID string,
@@ -131,6 +168,19 @@ func (s *Service) StartAgentRun(
 		RequesterID:    actorUserID,
 		IdempotencyKey: idempotencyKey,
 	}
+
+	if s.store != nil {
+		if err := s.store.InsertGoAgentRunOwner(ctx, sqlc.InsertGoAgentRunOwnerParams{
+			AiJobID:         jobID,
+			AiRunID:         runID,
+			GameSessionID:   projection.GameID,
+			RoomID:          projection.RoomID,
+			RequesterUserID: actorUserID,
+			Status:          "running",
+		}); err != nil {
+			return StartResult{}, apperror.New("AI_RUN_PERSIST_FAILED", "AI run ownership could not be persisted.", false, nil)
+		}
+	}
 	s.storeRun(record)
 
 	bridgeInput := progress.Input{
@@ -146,15 +196,22 @@ func (s *Service) StartAgentRun(
 		RunID:         runID,
 		SchemaVersion: 1,
 	}
+	terminalStatus := "failed"
+	if runErr == nil && response.Status != nil {
+		terminalStatus = string(*response.Status)
+	}
+	if s.store != nil {
+		_ = s.store.UpdateGoAgentRunOwnerStatus(ctx, sqlc.UpdateGoAgentRunOwnerStatusParams{
+			Status:  terminalStatus,
+			AiJobID: jobID,
+		})
+	}
+
 	if runErr != nil {
 		result.Status = "failed"
 		return result, mapRunError(runErr)
 	}
-	if response.Status != nil {
-		result.Status = string(*response.Status)
-	} else {
-		result.Status = "failed"
-	}
+	result.Status = terminalStatus
 	if output, ok := response.Output.(map[string]any); ok {
 		result.StructuredOutput = output
 	}
@@ -169,35 +226,67 @@ func (s *Service) storeRun(record RunRecord) {
 	s.jobToRun[record.JobID] = record.RunID
 }
 
-// lookupByJob finds a run record by job ID.
-func (s *Service) lookupByJob(jobID string) (RunRecord, bool) {
+// lookupByJob finds a run record by job ID, falling back to persistent storage.
+func (s *Service) lookupByJob(ctx context.Context, jobID string) (RunRecord, bool) {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
 	runID, ok := s.jobToRun[jobID]
-	if !ok {
-		return RunRecord{}, false
+	var record RunRecord
+	var found bool
+	if ok {
+		record, found = s.runs[runID]
 	}
-	record, ok := s.runs[runID]
-	return record, ok
+	s.mu.RUnlock()
+	if found {
+		return record, true
+	}
+	// Fall back to persistent storage for runs loaded on another process.
+	if s.store != nil {
+		persisted, err := s.store.GetGoAgentRunOwnerByJob(ctx, jobID)
+		if err == nil {
+			return RunRecord{
+				JobID:       persisted.AiJobID,
+				RunID:       persisted.AiRunID,
+				GameID:      persisted.GameSessionID,
+				RoomID:      persisted.RoomID,
+				RequesterID: persisted.RequesterUserID,
+			}, true
+		}
+	}
+	return RunRecord{}, false
 }
 
-// lookupByRun finds a run record by run ID.
-func (s *Service) lookupByRun(runID string) (RunRecord, bool) {
+// lookupByRun finds a run record by run ID, falling back to persistent storage.
+func (s *Service) lookupByRun(ctx context.Context, runID string) (RunRecord, bool) {
 	s.mu.RLock()
-	defer s.mu.RUnlock()
 	record, ok := s.runs[runID]
-	return record, ok
+	s.mu.RUnlock()
+	if ok {
+		return record, true
+	}
+	if s.store != nil {
+		persisted, err := s.store.GetGoAgentRunOwnerByRun(ctx, runID)
+		if err == nil {
+			return RunRecord{
+				JobID:       persisted.AiJobID,
+				RunID:       persisted.AiRunID,
+				GameID:      persisted.GameSessionID,
+				RoomID:      persisted.RoomID,
+				RequesterID: persisted.RequesterUserID,
+			}, true
+		}
+	}
+	return RunRecord{}, false
 }
 
 // AuthorizeAIJob verifies that the user may subscribe to ai_progress for the
 // given room+job combination. Only the original requester is authorized.
 func (s *Service) AuthorizeAIJob(
-	_ context.Context,
+	ctx context.Context,
 	userID string,
 	roomID string,
 	jobID string,
 ) error {
-	record, ok := s.lookupByJob(jobID)
+	record, ok := s.lookupByJob(ctx, jobID)
 	if !ok || record.RoomID != roomID || record.RequesterID != userID {
 		return apperror.New("FORBIDDEN", "You are not authorized for this AI progress stream.", false, nil)
 	}
@@ -207,13 +296,13 @@ func (s *Service) AuthorizeAIJob(
 // AuthorizeAIStream verifies that the user may subscribe to ai_stream for the
 // given room+game+run combination. Only the original requester is authorized.
 func (s *Service) AuthorizeAIStream(
-	_ context.Context,
+	ctx context.Context,
 	userID string,
 	roomID string,
 	gameID string,
 	runID string,
 ) error {
-	record, ok := s.lookupByRun(runID)
+	record, ok := s.lookupByRun(ctx, runID)
 	if !ok || record.RoomID != roomID || record.GameID != gameID || record.RequesterID != userID {
 		return apperror.New("FORBIDDEN", "You are not authorized for this AI stream.", false, nil)
 	}

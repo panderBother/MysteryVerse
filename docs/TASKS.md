@@ -1002,6 +1002,43 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     REST 仍是断线后权威补偿来源。
 
 
+- `REALTIME-R11`：Agent Run Ownership 持久化与跨进程授权恢复。
+  - **状态**：`DONE`；仅覆盖 Go 侧 Agent Run 归属持久化到 MySQL 和重启后
+    ticket 授权恢复，不宣称 GATE-WS 或 GATE-AI 通过，不实现 AI DM / NPC /
+    Script Generation 业务流程。
+  - **Decision**：`go_ai_run_owners` 新表为 Go 侧 Agent Run 归属持久化权威
+    数据源；`mv_ai.agent_runs` 继续 DQ-21 Python Agent Runtime 持久化，
+    不混用。授权查找先查进程内存缓存，再查 MySQL 持久化回退。终端状态
+    (`succeeded|failed|cancelled|timeout`) 写回后，启动时只恢复
+    `queued|running` 的活跃 run。不宣称 exactly-once。
+  - **实际变更**：`backend/migrations/00011_go_ai_run_ownership.sql`、
+    `backend/sqlc.yaml`、`backend/internal/storage/queries/ai_runs.sql`、
+    `backend/internal/storage/sqlc/ai_runs.sql.go`、
+    `backend/internal/storage/sqlc/models.go`、
+    `backend/internal/storage/sqlc/querier.go`、
+    `backend/internal/storage/repository.go`、
+    `backend/internal/ai/service.go`、`backend/internal/ai/service_test.go`、
+    `backend/cmd/api/main.go`、`docs/TASKS.md`、
+    `docs/PLAYABLE_MVP_STATUS.md`。
+  - **实现语义**：
+    - `go_ai_run_owners` 表 PK = `ai_job_id`，UK = `ai_run_id`，FK 到
+      `game_sessions` / `game_rooms`；CHECK 约束限定终端状态。
+    - `StartAgentRun` 在调用 progress bridge 前持久化 ownership；终端
+      状态在 bridge 完成后写回。
+    - `LoadActiveRuns` 在 API 启动时恢复 `queued|running` 的归属记录到
+      进程内缓存。
+    - `AuthorizeAIJob` / `AuthorizeAIStream` 先查内存缓存，缓存 miss 时
+      查 MySQL，支持多进程归属发现（R5 双进程/多 API 场景）。
+  - **测试命令**：`go build ./...`、`go vet ./...`、`go test ./...`。
+  - **测试结果**：全部 PASS。单测新增 LoadActiveRuns / DB fallback /
+    终端状态写回 / transport 错误 terminal status 检查。
+  - **验收证据**：`backend/internal/ai/service_test.go` 8/8 PASS；
+    `go test ./...` 全 PASS。
+  - **剩余风险**：数据库迁移 `00011` 尚未在真实 MySQL 上执行（无
+    Docker 环境）。Ownership 持久化 FK 绑定 game_sessions/game_rooms，
+    跨局 run 需要独立设计。AI Run 幂等键冲突检测、Ownership 清理和
+    token streaming 仍 `NOT IMPLEMENTED`。GATE-WS / GATE-AI 继续
+    `NOT PASSED`。
 ---
 
 ## 2. Phase 0：工程初始化

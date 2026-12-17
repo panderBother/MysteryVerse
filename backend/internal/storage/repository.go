@@ -355,8 +355,53 @@ type Repository interface {
 		objectID string,
 		limit int32,
 	) ([]sqlc.AuditLog, error)
+	InsertGoAgentRunOwner(ctx context.Context, params sqlc.InsertGoAgentRunOwnerParams) error
+	GetGoAgentRunOwnerByJob(ctx context.Context, aiJobID string) (sqlc.GoAiRunOwner, error)
+	GetGoAgentRunOwnerByRun(ctx context.Context, aiRunID string) (sqlc.GoAiRunOwner, error)
+	UpdateGoAgentRunOwnerStatus(
+		ctx context.Context,
+		params sqlc.UpdateGoAgentRunOwnerStatusParams,
+	) error
+	ListActiveGoAgentRunOwners(ctx context.Context) ([]sqlc.GoAiRunOwner, error)
 }
 
+func (r *MySQLRepository) InsertGoAgentRunOwner(
+	ctx context.Context,
+	params sqlc.InsertGoAgentRunOwnerParams,
+) error {
+	return r.queries.InsertGoAgentRunOwner(ctx, params)
+}
+
+func (r *MySQLRepository) GetGoAgentRunOwnerByJob(
+	ctx context.Context,
+	aiJobID string,
+) (sqlc.GoAiRunOwner, error) {
+	record, err := r.queries.GetGoAgentRunOwnerByJob(ctx, aiJobID)
+	return record, database.MapError(err)
+}
+
+func (r *MySQLRepository) GetGoAgentRunOwnerByRun(
+	ctx context.Context,
+	aiRunID string,
+) (sqlc.GoAiRunOwner, error) {
+	record, err := r.queries.GetGoAgentRunOwnerByRun(ctx, aiRunID)
+	return record, database.MapError(err)
+}
+
+func (r *MySQLRepository) UpdateGoAgentRunOwnerStatus(
+	ctx context.Context,
+	params sqlc.UpdateGoAgentRunOwnerStatusParams,
+) error {
+	count, err := r.queries.UpdateGoAgentRunOwnerStatus(ctx, params)
+	return requireOne(count, err)
+}
+
+func (r *MySQLRepository) ListActiveGoAgentRunOwners(
+	ctx context.Context,
+) ([]sqlc.GoAiRunOwner, error) {
+	records, err := r.queries.ListActiveGoAgentRunOwners(ctx)
+	return records, database.MapError(err)
+}
 type MySQLRepository struct {
 	db            *database.DB
 	queries       *sqlc.Queries
