@@ -32,7 +32,7 @@ test("host creates, copies and shares an invitation while non-host controls stay
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "找到案件，召集玩家。" })).toBeVisible();
 
-  await page.getByRole("button", { name: "创建房间" }).first().click();
+  await page.getByRole("article").getByRole("button", { name: "创建房间" }).first().click();
   await expect(page).toHaveURL(/\/rooms\/[0-9A-HJKMNP-TV-Z]{26}$/);
   const roomURL = page.url();
   const roomID = roomURL.split("/").at(-1)!;

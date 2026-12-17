@@ -161,7 +161,7 @@ test("realtime room events cross two independent runtime instances", async ({
   routeToSecondRuntime(page);
 
   await registerViaUi(page, "跨实例房主");
-  await page.getByRole("button", { name: "创建房间" }).first().click();
+  await page.getByRole("article").getByRole("button", { name: "创建房间" }).first().click();
   await expect(page).toHaveURL(/\/rooms\/[0-9A-HJKMNP-TV-Z]{26}$/);
   const roomID = page.url().split("/").at(-1)!;
   await expect
@@ -201,7 +201,7 @@ test("realtime gap injection triggers an authoritative room resync", async ({
   await installRealtimeProbe(page, true);
 
   await registerViaUi(page, "缺口房主");
-  await page.getByRole("button", { name: "创建房间" }).first().click();
+  await page.getByRole("article").getByRole("button", { name: "创建房间" }).first().click();
   await expect(page).toHaveURL(/\/rooms\/[0-9A-HJKMNP-TV-Z]{26}$/);
   const roomID = page.url().split("/").at(-1)!;
   await expect
@@ -237,7 +237,7 @@ test("realtime session revocation closes the socket without retry", async ({
   await installRealtimeProbe(page, false);
 
   await registerViaUi(page, "撤销用户");
-  await page.getByRole("button", { name: "创建房间" }).first().click();
+  await page.getByRole("article").getByRole("button", { name: "创建房间" }).first().click();
   await expect(page).toHaveURL(/\/rooms\/[0-9A-HJKMNP-TV-Z]{26}$/);
   await expect
     .poll(() => openSocketCount(page), { timeout: 15_000 })
@@ -299,7 +299,7 @@ test("realtime permission compensation keeps private clues viewer scoped", async
 
   await installRealtimeProbe(page, false);
   await registerViaUi(page, "权限房主");
-  await page.getByRole("button", { name: "创建房间" }).first().click();
+  await page.getByRole("article").getByRole("button", { name: "创建房间" }).first().click();
   await expect(page).toHaveURL(/\/rooms\/[0-9A-HJKMNP-TV-Z]{26}$/);
   const roomID = page.url().split("/").at(-1)!;
   await expect

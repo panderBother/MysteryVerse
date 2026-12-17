@@ -58,7 +58,7 @@ test("room realtime propagates membership and reconnects after a dropped socket"
   await trackRoomWebSockets(page);
 
   await registerViaUi(page, "实时房主");
-  await page.getByRole("button", { name: "创建房间" }).first().click();
+  await page.getByRole("article").getByRole("button", { name: "创建房间" }).first().click();
   await expect(page).toHaveURL(/\/rooms\/[0-9A-HJKMNP-TV-Z]{26}$/);
   const roomID = page.url().split("/").at(-1)!;
 
@@ -126,7 +126,7 @@ test("room chat propagates through the independent room_chat stream", async ({
   await trackRoomWebSockets(page);
 
   await registerViaUi(page, "聊天房主");
-  await page.getByRole("button", { name: "创建房间" }).first().click();
+  await page.getByRole("article").getByRole("button", { name: "创建房间" }).first().click();
   await expect(page).toHaveURL(/\/rooms\/[0-9A-HJKMNP-TV-Z]{26}$/);
   const roomID = page.url().split("/").at(-1)!;
 

@@ -833,7 +833,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
   - **测试命令**：`scripts/contracts.ps1 check`；`go build ./...`、`go vet ./...`、`go test ./... -count=1`（`MYSQL_TEST_DSN` / `MYSQL_MIGRATION_TEST_DSN`）；Web format / lint / typecheck / Vitest / build；`scripts/database.ps1 check`。
   - **测试结果**：以上命令 PASS；Go HTTP integration 覆盖 401、403、limit 校验、404、授权快照、cursor 对齐与 `other_roles` 泄漏拒绝；Vitest 14 files / 84 tests PASS。
   - **验收证据**：`TestHTTPGameStartAndProjection` 本地真实 MySQL PASS；Contracts check / SQLC check PASS；Web build PASS。
-  - **剩余风险**：`npx playwright test --reporter=line` 当前环境为 5 passed / 10 failed；失败集中在 `/rooms/create` 点击后未发出建房 POST，另有 1 个用例要求 `MYSQL_CLI`；该失败与本轮 snapshot 变更无代码路径交集，但未据此宣称完整 E2E PASS。生产大快照性能、多实例与 GATE-WS 继续为 NOT VERIFIED。
+  - **剩余风险**：`npx playwright test --reporter=line` 当前环境为 15 passed（真实 Chromium、API/双 Runtime/MySQL/Vite）；邀请过期用例使用受限本机 MySQL CLI 辅助构造过期时间，不改变业务断言。`/rooms/create` 命中导航按钮的问题已通过 article 作用域修正。生产大快照性能、多实例与 GATE-WS 继续为 NOT VERIFIED。
 
 可以先行：
 

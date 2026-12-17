@@ -51,7 +51,7 @@ test("game realtime propagates search completion and reconnects", async ({
   await trackRealtimeSockets(page);
 
   await registerViaUi(page, "实时游戏房主");
-  await page.getByRole("button", { name: "创建房间" }).first().click();
+  await page.getByRole("article").getByRole("button", { name: "创建房间" }).first().click();
   await expect(page).toHaveURL(/\/rooms\/[0-9A-HJKMNP-TV-Z]{26}$/);
   const roomID = page.url().split("/").at(-1)!;
 
