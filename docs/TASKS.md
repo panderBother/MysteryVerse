@@ -66,10 +66,20 @@
 | GAP-01 | 首页推荐、官方精选、通知聚合 API 未定义 | 先使用 `S02 + R02` 公开数据兜底；高级聚合不阻塞核心页面 | P1-DB-009 |
 | GAP-02 | 草稿和生成任务项目列表无聚合 API | 先按 `S03/S11` 进入单项目；禁止伪造跨项目列表 | P1-DB-006 |
 | GAP-03 | 完整游戏历史筛选 API 未定义 | 仅实现 `U04.include=recent_games`；完整历史等待契约 | P1-DB-006、P1-DB-009 |
-| GAP-04 | 等待房间聊天接口未定义 | **已由 ADR-006 解决**：实现 `room_messages`、R13/R14 和 `room_chat` 流 | P1-DB-007、P1-GO-009、P4-FE-001 |
+| GAP-04 | 等待房间聊天接口未定义 | **已关闭（2026-12-17）**：ADR-006 Accepted，`room_messages`、R13/R14、`room_chat` 契约与实现已验证 | 无 |
 | GAP-05 | 成就/通知 API 未定义；运营后台 API 未定义 | 通知/成就保留空状态；**运营后台已由 ADR-007 定为公开 MVP 门禁**，见 `docs/api/admin-api.md` | P1-FE-005、P1-DB-009、P1-ADMIN-001、P4-ADMIN-FE-001 |
 | GAP-06 | PRD 使用 Project/ProjectVersion，数据库使用 scripts/script_versions | **已由 ADR-010 收敛**：代码、API、DB 统一 `script/script_version` | P1-DB-003、P2-GO-001 |
 | GAP-07 | 文档称 `GameState` 私密状态加密；数据库仅给引用 | 使用 `game_states.secret_payload_id + secret_payloads`，不新增明文表 | P3-GO-001、P3-GO-008 |
+
+---
+
+### 0.6 2026-12-17 状态对账
+
+- **性质**：仅同步 TASKS 状态与当前已验证实现，不新增代码，不改变 ADR/DQ 状态。
+- **对账原则**：只有契约、实现、真实 MySQL/Redis/API/Web 或 Playwright 证据同时存在的能力才能标 `DONE`；全局 GATE（尤其 GATE-WS、GATE-GAMESTATE、GATE-ADMIN、GATE-AI）保持未通过。
+- **已完成**：`P1-DB-007`、`P1-GO-005` 的等待阶段/聊天数据与 API 能力按现有测试证据收敛为 `DONE`。
+- **进行中**：`P1-DB-001` 至 `P1-DB-004`、`P1-GO-002`、`P1-GO-004`、`P4-FE-001`、`P4-FE-002` 从过期 `TODO/BLOCKED` 收敛为 `DOING`。
+- **保守边界**：`P1-DB-008`/`P1-DB-009` 仍受产品/ADR 或契约缺口阻塞；`P1-GO-006`/`P1-GO-008` 仍保持 `DOING`；生产多实例与长时稳定性继续 `NOT VERIFIED`。
 
 ---
 
@@ -1139,7 +1149,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **阶段**：Phase 1
 - **优先级**：P0
 - **类型**：Database
-- **状态**：BLOCKED
+- **状态**：DOING
 - **任务描述**：固化统一响应信封、错误信封、分页、幂等头、版本字段、WS envelope、SSE event、状态和 DTO 敏感字段规则。
 - **前置依赖**：P0-DB-001
 - **相关文档**：API_DESIGN §1-§2、§8.2、§9、§11；TECH_DESIGN §4.7、§9.6
@@ -1151,6 +1161,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **测试要求**：OpenAPI lint；JSON Schema lint；Go/TS/Python 生成；敏感字段扫描；示例校验。
 - **验收标准**：所有后续 operation 可引用同一公共组件。
 - **Definition of Done**：全局 DoD + GATE-API 通过。
+- **当前进展（2026-12-17 状态对账）**：中央契约源已包含统一 Cursor 分页、WebSocket Envelope、Game/Room/Chat/History DTO 与生成类型；Contracts check 通过。但 OpenAPI operation 全覆盖和正式 GATE-API 验收仍未完成，状态收敛为 `DOING`。
 - **并行执行条件**：GATE-API 的前置，必须优先完成。
 
 ### P1-DB-002：实现用户、认证、会话、资料与隐私迁移
@@ -1158,7 +1169,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **阶段**：Phase 1
 - **优先级**：P0
 - **类型**：Database
-- **状态**：TODO
+- **状态**：DOING
 - **任务描述**：创建 `users/auth_identities/user_sessions/user_profiles/user_statistics` 及索引、约束、软删除和账号状态。
 - **前置依赖**：P1-DB-001
 - **相关文档**：DATABASE_DESIGN §3.1、§6.1、§7、§16.2；API_DESIGN U01-U06
@@ -1178,7 +1189,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **阶段**：Phase 1
 - **优先级**：P0
 - **类型**：Database
-- **状态**：TODO
+- **状态**：DOING
 - **任务描述**：创建 `scripts/script_versions/source_documents/generation_*/story_*/secret_payloads/script_*` 的 MVP 表。
 - **前置依赖**：P1-DB-001、P1-DB-002
 - **相关文档**：DATABASE_DESIGN §3.2、§6.2、§7、§16.2-§16.3
@@ -1199,7 +1210,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **阶段**：Phase 1
 - **优先级**：P0
 - **类型**：Database
-- **状态**：BLOCKED
+- **状态**：DOING
 - **任务描述**：创建共享房间/游戏表以及剧本杀 MVP 所需模式表，建立版本、序号、幂等和结算唯一约束。
 - **前置依赖**：P1-DB-003
 - **相关文档**：DATABASE_DESIGN §3.3、§6.3、§7、§12、§16.4-§16.6
@@ -1212,7 +1223,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **验收标准**：数据库不变量 1-9、14-15 可在集成测试中表达。
 - **Definition of Done**：全局 DoD + GATE-GAMESTATE 的持久化部分通过。
 - **并行执行条件**：可与 P1-DB-005 并行。
-- **当前进展（2026-11-21 Task 4）**：候选迁移已覆盖房间、席位、房间事件/聊天、会话、玩家、角色、状态、意图、事件、投票、搜证、消息、计时器、快照、viewer manifest、结算、复盘、Outbox、NPC 与 Memory 元数据；版本条件并发写入、事务回滚、Memory game 作用域约束在 MySQL 集成测试通过。ADR-004 等仍为 Proposed，故任务继续为 `BLOCKED`，不得据此宣称 GATE-GAMESTATE 已通过。
+- **当前进展（2026-12-17 状态对账）**：ADR-004/ADR-005 已 Accepted，核心房间、席位、房间事件、GameSession、玩家/角色/状态/意图/事件/投票/搜证/结果、Outbox 和审计相关表已由迁移承载；真实 MySQL 迁移与 room/game 集成测试通过。`GATE-GAMESTATE`、生产部署和完整持久化门禁仍未通过，状态收敛为 `DOING`。
 
 ### P1-DB-005：实现 `mv_ai` Prompt、Agent Run、Step、Usage、Safety、Checkpoint 迁移
 
@@ -1257,7 +1268,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **阶段**：Phase 1
 - **优先级**：P0
 - **类型**：Database
-- **状态**：BLOCKED
+- **状态**：DONE
 - **任务描述**：按 ADR-006 增加 `room_messages`、R13/R14 和 `room_chat` WS 契约。
 - **前置依赖**：P1-DB-001、P1-DB-004
 - **相关文档**：ADR-006；docs/api/websocket-protocol.md；docs/database/schema-design.md；UI_DESIGN §5.9
@@ -1270,7 +1281,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **验收标准**：等待房聊天序号、权限和生命周期与游戏事件完全隔离。
 - **Definition of Done**：全局 DoD + GATE-CONTRACT 和数据库不变量通过。
 - **并行执行条件**：可与 P1-GO-009 并行契约设计，迁移先于实现。
-- **当前进展（2026-11-21 Task 5）**：`room_messages` 已包含独立 `chat_seq`、`event_id`、`client_message_id`/`Idempotency-Key` 幂等、审核状态、正文哈希和软删除；R13/R14、权限、限流与历史测试已通过。真实 `room_chat` WebSocket 契约仍依赖 ADR-002/ADR-006 批准，状态保持 `BLOCKED`。
+- **当前进展（2026-12-17 状态对账）**：`room_messages` 已具备独立 `chat_seq`、`event_id`、`Idempotency-Key` 幂等、审核状态、正文哈希和软删除；R13/R14 与独立 `room_chat` 契约已冻结。真实 MySQL 权限/并发/幂等/作者删除测试和双浏览器 room/room_chat E2E 通过。GATE-WS、生产多实例和长时稳定性仍未通过，不因本任务标 `DONE` 而通过 GATE-WS。
 
 ### P1-DB-008：补齐邀请 token、运营处置与后台审计迁移
 
@@ -1340,7 +1351,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **阶段**：Phase 1
 - **优先级**：P0
 - **类型**：Go
-- **状态**：TODO
+- **状态**：DOING
 - **任务描述**：实现 U04-U06 的本人摘要、资料/隐私更新和公开主页投影。
 - **前置依赖**：P1-GO-001
 - **相关文档**：API_DESIGN U04-U06；DATABASE_DESIGN §6.1；PRD §13
@@ -1379,7 +1390,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **阶段**：Phase 1
 - **优先级**：P0
 - **类型**：Go
-- **状态**：TODO
+- **状态**：DOING
 - **任务描述**：实现 S01-S04 的项目创建、公开搜索、公共详情和元数据修改。
 - **前置依赖**：P1-GO-001、P1-DB-003、P1-DB-001
 - **相关文档**：API_DESIGN S01-S04；DATABASE_DESIGN §6.2.5-§6.2.6
@@ -1399,7 +1410,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **阶段**：Phase 1
 - **优先级**：P0
 - **类型**：Go
-- **状态**：TODO
+- **状态**：DONE
 - **任务描述**：实现 R01-R10 中 MVP 等待阶段能力，不创建 GameSession。
 - **前置依赖**：P1-GO-004、P1-DB-004、P1-GO-001
 - **相关文档**：API_DESIGN R01-R10；DATABASE_DESIGN §6.3.1-§6.3.3、§12.5
@@ -1412,7 +1423,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **验收标准**：等待房状态和席位一致，开始条件可被服务端重算。
 - **Definition of Done**：全局 DoD + 房间并发测试通过。
 - **并行执行条件**：可与 P1-GO-006 并行。
-- **当前进展（2026-11-21 Task 5）**：R01/R02/R03/R04/R05/R06/R10(close/transfer/kick)/R12 已实现；房间行锁、有效席位唯一约束、重复加入回放、满员、房主离开迁移、房主关闭、过期 Worker 和等待房投影并发测试通过。R07/R08 邀请端点与 Outbox 广播仍未完成，任务保持 `TODO`。
+- **当前进展（2026-12-17 状态对账）**：R01-R10 等待阶段能力、R12 以及邀请创建/解析/撤销均已实现；房间码哈希、密码、有效席位、Ready/Unready、踢人、房主转移、关闭、过期和房间事件 fanout 由真实 MySQL 集成与 Playwright 覆盖。Rematch/History 和等待房实时链路继续通过现有 E2E。生产部署、GATE-WS 和断线自动房主转移仍未完成，但不阻塞本任务收敛。
 
 ### P1-GO-006：实现 WebSocket ticket、握手、订阅和连接注册
 
@@ -2869,7 +2880,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **阶段**：Phase 4
 - **优先级**：P0
 - **类型**：Frontend
-- **状态**：BLOCKED
+- **状态**：DOING
 - **任务描述**：实现 `/rooms/create`、`/rooms/:roomId/waiting`、席位、准备、邀请、房主动作和实时更新。
 - **前置依赖**：P1-FE-003、P1-GO-005、P1-GO-008、P1-GO-009、P4-GO-001
 - **相关文档**：UI_DESIGN §5.8-§5.9、§13.2；API_DESIGN R01-R12
@@ -2881,6 +2892,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **测试要求**：并发加入；mobile；重连；start 条件；房主迁移；空/错误。
 - **验收标准**：全员准备且服务端校验前不能开局。
 - **Definition of Done**：全局 DoD + 房间 Playwright 通过。
+- **当前进展（2026-12-17 状态对账）**：`/rooms/:roomId` 等待房已实现席位、Ready/Unready、房主动作、邀请和 room/room_chat 快照 + 增量；真实双浏览器 E2E 与重连已通过。独立 `/rooms/create` 路由、移动/Reduced Motion 完整矩阵、断线自动转移和 GATE-WS 仍未完成，状态收敛为 `DOING`。
 - **并行执行条件**：可等房间 API 稳定后联调。
 
 ### P4-FE-002：实现剧本杀 GameRoom 壳、阶段条和主操作区
@@ -2888,7 +2900,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **阶段**：Phase 4
 - **优先级**：P0
 - **类型**：Frontend
-- **状态**：TODO
+- **状态**：DOING
 - **任务描述**：实现 `/play/murder/:roomId` 的游戏壳、阶段/计时/连接、场景叙事、移动 Tab 和固定主操作。
 - **前置依赖**：P4-FE-001、P3-GO-005、P3-GO-008、P1-FE-002
 - **相关文档**：UI_DESIGN §4.2、§4.11、§5.10、§8.5、§13.2
@@ -2900,6 +2912,7 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
 - **测试要求**：状态矩阵；reconnect；reduced motion；移动；焦点；无 AI 阻断。
 - **验收标准**：当前阶段、计时和合法动作始终可见。
 - **Definition of Done**：全局 DoD + 游戏壳验收通过。
+- **当前进展（2026-12-17 状态对账）**：`/games/:gameId` 已实现基础 Game 壳、阶段、角色卡、搜证/线索、投票、结算入口和 game 订阅快照 + 增量；真实生命周期 E2E 覆盖。完整阶段条、计时、移动布局、暂停/恢复和完整 GATE 验收仍未完成，状态收敛为 `DOING`。
 - **并行执行条件**：可与角色/证据组件并行。
 
 ### P4-FE-003：实现角色卡、证据面板、线索卡和搜证界面
