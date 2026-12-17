@@ -84,7 +84,10 @@ func main() {
 		logger.Warn("realtime redis unavailable; outbox will compensate", "error", redisErr)
 	}
 
-	gameHandler := gameruntime.NewHandler(gameRuntime)
+	gameHandler := gameruntime.NewHandler(
+		gameRuntime,
+		gameruntime.WithGameSnapshots(realtime.NewGameSnapshotProvider(gameRuntime)),
+	)
 	rematchService := rematch.New(repository, roomService)
 	rematchHandler := rematch.NewHandler(rematchService)
 	historyService := history.New(repository, cipher)

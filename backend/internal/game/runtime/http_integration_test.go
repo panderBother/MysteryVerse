@@ -17,6 +17,7 @@ import (
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/id"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/ratelimit"
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/secret"
+	"github.com/mysteryverse/mysteryverse/backend/internal/realtime"
 	"github.com/mysteryverse/mysteryverse/backend/internal/rematch"
 	"github.com/mysteryverse/mysteryverse/backend/internal/room"
 )
@@ -37,7 +38,10 @@ func TestHTTPGameStartAndProjection(t *testing.T) {
 		t.Fatalf("secret.NewCipher() error = %v", err)
 	}
 	gameService := gameruntime.NewService(repo, room.NewStartCoordinator(), cipher)
-	gameHandler := gameruntime.NewHandler(gameService)
+	gameHandler := gameruntime.NewHandler(
+		gameService,
+		gameruntime.WithGameSnapshots(realtime.NewGameSnapshotProvider(gameService)),
+	)
 	rematchHandler := rematch.NewHandler(rematch.New(repo, roomService))
 
 	router := chi.NewRouter()
@@ -144,6 +148,76 @@ func TestHTTPGameStartAndProjection(t *testing.T) {
 	if projectionBody.Data.GameID != startBody.Data.GameID ||
 		projectionBody.Data.Viewer.PlayerID == "" {
 		t.Fatalf("projection = %#v", projectionBody.Data)
+	}
+
+	noAuthSnapshot := performGameHTTP(t, router, http.MethodGet,
+		"/api/v1/games/"+startBody.Data.GameID+"/snapshot", nil, nil, "", false)
+	if noAuthSnapshot.Code != http.StatusUnauthorized {
+		t.Fatalf("unauthenticated snapshot status = %d, body = %s", noAuthSnapshot.Code, noAuthSnapshot.Body.String())
+	}
+
+	outsider := registerGameHTTPUser(t, router, "GameHTTPOutsider", "game-http-outsider")
+	t.Cleanup(func() {
+		cleanupGameHTTPIdentity(t, db, []string{outsider.userID})
+	})
+	forbiddenSnapshot := performGameHTTP(t, router, http.MethodGet,
+		"/api/v1/games/"+startBody.Data.GameID+"/snapshot", nil, outsider.cookie, "", false)
+	if forbiddenSnapshot.Code != http.StatusForbidden {
+		t.Fatalf("outsider snapshot status = %d, body = %s", forbiddenSnapshot.Code, forbiddenSnapshot.Body.String())
+	}
+	var forbiddenBody struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	decodeGameHTTP(t, forbiddenSnapshot, &forbiddenBody)
+	if forbiddenBody.Error.Code != "NOT_GAME_PLAYER" {
+		t.Fatalf("outsider snapshot error = %#v", forbiddenBody.Error)
+	}
+
+	invalidLimit := performGameHTTP(t, router, http.MethodGet,
+		"/api/v1/games/"+startBody.Data.GameID+"/snapshot?limit=201", nil, host.cookie, "", false)
+	if invalidLimit.Code != http.StatusBadRequest {
+		t.Fatalf("invalid limit status = %d, body = %s", invalidLimit.Code, invalidLimit.Body.String())
+	}
+
+	missingSnapshot := performGameHTTP(t, router, http.MethodGet,
+		"/api/v1/games/"+gameID()+"/snapshot", nil, host.cookie, "", false)
+	if missingSnapshot.Code != http.StatusNotFound {
+		t.Fatalf("missing game snapshot status = %d, body = %s", missingSnapshot.Code, missingSnapshot.Body.String())
+	}
+
+	snapshot := performGameHTTP(t, router, http.MethodGet,
+		"/api/v1/games/"+startBody.Data.GameID+"/snapshot?limit=1", nil, host.cookie, "", false)
+	if snapshot.Code != http.StatusOK {
+		t.Fatalf("snapshot status = %d, body = %s", snapshot.Code, snapshot.Body.String())
+	}
+	var snapshotBody struct {
+		Data gameruntime.SnapshotResult `json:"data"`
+	}
+	decodeGameHTTP(t, snapshot, &snapshotBody)
+	snapshotData := snapshotBody.Data
+	if snapshotData.Projection.GameID != startBody.Data.GameID ||
+		snapshotData.Projection.Viewer.PlayerID == "" ||
+		snapshotData.GeneratedAt.IsZero() ||
+		len(snapshotData.Events) != 1 {
+		t.Fatalf("snapshot = %#v", snapshotData)
+	}
+	if snapshotData.Projection.StateVersion != snapshotData.StateVersion ||
+		snapshotData.Projection.EventSeq != snapshotData.CurrentSeq {
+		t.Fatalf("snapshot cursor mismatch = %#v", snapshotData)
+	}
+	roleState, _ := snapshotData.Projection.PrivateState["role"].(map[string]any)
+	if roleState["role_id"] == "" {
+		t.Fatalf("snapshot private role = %#v", snapshotData.Projection.PrivateState)
+	}
+	if _, leaked := snapshotData.Projection.PrivateState["other_roles"]; leaked {
+		t.Fatal("snapshot leaked other role assignments")
+	}
+	for _, event := range snapshotData.Events {
+		if event.EventType == "game.role_assigned" && event.Payload["role_id"] != roleState["role_id"] {
+			t.Fatalf("snapshot event leaked another role: %#v", event)
+		}
 	}
 
 	readingHost := performGameHTTP(t, router, http.MethodPost,

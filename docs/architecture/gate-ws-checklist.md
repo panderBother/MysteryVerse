@@ -29,7 +29,7 @@
 | 11  | 本地双实例推送与重连                                                                | Realtime R5：两个 Runtime 进程、双 Browser Context、人为 seq gap、私有事件补偿            | LOCAL PASS | 生产 Redis / 负载均衡 / 多 Pod 验收                              |
 | 12  | Room Presence（可选能力）                                                           | Redis ZSET、TTL/续期/断开清理、disabled 降级                                              | LOCAL PASS | 生产 Redis / 多连接计数验收                                      |
 | 13  | `ai_progress` / `ai_stream` 映射、临时片段不进入权威事件、断线不保证重放            | Contracts 类型存在；无 Go/Web 完整合并实现                                                | MISSING    | Go Publisher、Web reducer、去重、权限和 fixture                  |
-| 14  | 大快照优先 HTTP 获取，WS 消息不携带无界历史                                         | 当前 WS 快照对 room chat 有界，game snapshot 未建立独立大快照 HTTP 路径                   | MISSING    | 定义快照大小阈值、HTTP endpoint、授权与重连测试                  |
+| 14  | 大快照优先 HTTP 获取，WS 消息不携带无界历史                                         | `GET /games/{game_id}/snapshot` 上限 200 条授权事件；Go Runtime Viewer 重建；Web GamePage 快照加载；Go HTTP 集成测试 | LOCAL PASS | 生产快照性能与大负载 E2E；后续若 WS 重建也必须继续走同一 HTTP source |
 | 15  | `message.ack` 客户端确认                                                            | `WebSocketMessageAckPayload`；Go/Web 发送、重复去重、非法 ID 拒绝和 heartbeat ack count 测试 | LOCAL PASS | 生产链路与长跑验收；确认是否保留为 GATE-WS 必选范围             |
 | 16  | 生产部署与观测                                                                      | 单实例/本地双进程已验证                                                                   | NOT PASSED | 生产 Redis、多实例 API/Runtime、负载均衡、指标、告警、日志 trace |
 | 17  | 长时稳定性与性能                                                                    | 未执行                                                                                    | NOT PASSED | 生产级长跑、连接风暴、慢消费者、Redis 丢包和压测                 |
@@ -47,5 +47,5 @@
 ## 4. 当前判定
 
 - **GATE-WS：NOT PASSED。**
-- 原因：AI 流合并和大快照 HTTP 专用路径未实现；`message.ack` 只有本地候选实现；生产 Redis / 多实例 / 长时稳定性 / 观测未验收；负责人未做正式门禁确认。
+- 原因：AI 流合并未实现；`message.ack` 只有本地候选实现；大快照 HTTP 已有本地实现，但生产快照性能与大负载 E2E 未验收；生产 Redis / 多实例 / 长时稳定性 / 观测未验收；负责人未做正式门禁确认。
 - 本地候选状态：房间、等待房聊天、Game 状态、重连补偿、Session 撤销、双实例、Presence 和背压已有可复现验证。

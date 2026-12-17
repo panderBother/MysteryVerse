@@ -76,6 +76,16 @@ type EventPage struct {
 	RequiresSnapshot bool        `json:"requires_snapshot"`
 }
 
+type SnapshotResult struct {
+	Projection       Projection  `json:"projection"`
+	Events           []EventView `json:"events"`
+	CurrentSeq       uint64      `json:"current_seq"`
+	StateVersion     uint64      `json:"state_version"`
+	HasMore          bool        `json:"has_more"`
+	RequiresSnapshot bool        `json:"requires_snapshot"`
+	GeneratedAt      time.Time   `json:"generated_at"`
+}
+
 type RoleView struct {
 	PlayerID         string      `json:"player_id"`
 	RoleID           string      `json:"role_id"`

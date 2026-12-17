@@ -12,6 +12,7 @@ const api = vi.hoisted(() => ({
   completeReading: vi.fn(),
   getClues: vi.fn(),
   getGameProjection: vi.fn(),
+  getGameSnapshot: vi.fn(),
   getGameResult: vi.fn(),
   getMyRole: vi.fn(),
   getSearchPoints: vi.fn(),
@@ -151,6 +152,7 @@ describe("GamePage rematch", () => {
 
   beforeEach(() => {
     api.getGameProjection.mockResolvedValue(projection);
+    api.getGameSnapshot.mockResolvedValue({ projection });
     api.getMyRole.mockResolvedValue(role);
     api.getClues.mockResolvedValue({ items: [], next_cursor: null });
     api.getGameResult.mockResolvedValue(result);

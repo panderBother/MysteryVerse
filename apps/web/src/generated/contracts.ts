@@ -1709,3 +1709,88 @@ export interface Script {
 export interface GameControlRequest {
   expected_version: number;
 }
+/**
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "GameSnapshotProjection".
+ */
+export interface GameSnapshotProjection {
+  game_id: GameID;
+  room_id: RoomID;
+  game_type: GameType;
+  status: "running" | "paused" | "completed" | "aborted";
+  state_version: number;
+  event_seq: number;
+  viewer: GameSnapshotViewer;
+  phase: GameSnapshotPhase;
+  players: GameSnapshotPlayer[];
+  public_state: Metadata;
+  private_state: Metadata;
+  available_actions: string[];
+  viewer_capabilities: string[];
+}
+/**
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "GameSnapshotViewer".
+ */
+export interface GameSnapshotViewer {
+  player_id: PlayerID;
+  role_id: string;
+}
+/**
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "GameSnapshotPhase".
+ */
+export interface GameSnapshotPhase {
+  key: string;
+  type: "read" | "opening" | "search" | "discussion" | "vote" | "settlement";
+  title: string;
+  started_at: Timestamp;
+  deadline_at: Timestamp | null;
+  paused: boolean;
+}
+/**
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "GameSnapshotPlayer".
+ */
+export interface GameSnapshotPlayer {
+  player_id: PlayerID;
+  seat_no: number;
+  display_name: string;
+  status: string;
+  reading_complete: boolean;
+}
+/**
+ * Authorized game event delta item rebuilt by the Go runtime Viewer projection.
+ *
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "GameSnapshotEvent".
+ */
+export interface GameSnapshotEvent {
+  event_id: EventID;
+  event_type: string;
+  stream: "game";
+  stream_id: GameID;
+  seq: number;
+  schema_version: number;
+  game_id: GameID;
+  timestamp: Timestamp;
+  payload: Metadata;
+}
+/**
+ * Authorized HTTP game snapshot used for large initial/restoration loads. Event history is bounded and always rebuilt through the Go runtime Viewer projection.
+ *
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "GameSnapshotResponse".
+ */
+export interface GameSnapshotResponse {
+  projection: GameSnapshotProjection;
+  /**
+   * @maxItems 200
+   */
+  events: GameSnapshotEvent[];
+  current_seq: number;
+  state_version: number;
+  has_more: boolean;
+  requires_snapshot: boolean;
+  generated_at: Timestamp;
+}

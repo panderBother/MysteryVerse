@@ -18,7 +18,7 @@ import {
   advancePhase,
   completeReading,
   getClues,
-  getGameProjection,
+  getGameSnapshot,
   getGameResult,
   getMyRole,
   getSearchPoints,
@@ -49,7 +49,7 @@ export function GamePage(): React.JSX.Element {
 
   const projection = useQuery({
     queryKey: ["game", gameId, "projection"],
-    queryFn: () => getGameProjection(gameId),
+    queryFn: async () => (await getGameSnapshot(gameId)).projection,
     enabled: gameId.length > 0,
     retry: false,
     refetchInterval: () => (realtimeStatusRef.current === "open" ? false : 2_500),

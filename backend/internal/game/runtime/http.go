@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"context"
 	"net/http"
 	"strconv"
 	"strings"
@@ -12,22 +13,50 @@ import (
 	"github.com/mysteryverse/mysteryverse/backend/internal/platform/httpjson"
 )
 
+type GameSnapshotSource interface {
+	Snapshot(
+		ctx context.Context,
+		actorUserID string,
+		gameID string,
+		afterSeq uint64,
+		limit int,
+	) (SnapshotResult, error)
+}
+
+const maxGameSnapshotEvents = 200
+
 type Handler struct {
-	service *Service
+	service   *Service
+	snapshots GameSnapshotSource
+}
+
+type HandlerOption func(*Handler)
+
+// WithGameSnapshots injects the same authoritative Go Runtime snapshot builder
+// used by the WebSocket transport. HTTP and WS never maintain separate state.
+func WithGameSnapshots(source GameSnapshotSource) HandlerOption {
+	return func(h *Handler) {
+		h.snapshots = source
+	}
 }
 
 type expectedVersionInput struct {
 	ExpectedVersion uint64 `json:"expected_version"`
 }
 
-func NewHandler(service *Service) *Handler {
-	return &Handler{service: service}
+func NewHandler(service *Service, options ...HandlerOption) *Handler {
+	handler := &Handler{service: service}
+	for _, option := range options {
+		option(handler)
+	}
+	return handler
 }
 
 func (h *Handler) RegisterRoutes(r chi.Router, auth *identity.Handler) {
 	r.Group(func(protected chi.Router) {
 		protected.Use(auth.SessionMiddleware())
 		protected.Get("/api/v1/games/{game_id}/projection", h.projection)
+		protected.Get("/api/v1/games/{game_id}/snapshot", h.snapshot)
 		protected.Get("/api/v1/games/{game_id}/events", h.events)
 		protected.Get("/api/v1/games/{game_id}/result", h.result)
 		protected.Get("/api/v1/games/{game_id}/murder/me", h.myRole)
@@ -81,6 +110,49 @@ func (h *Handler) projection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	result, err := h.service.Projection(r.Context(), session.UserID, chi.URLParam(r, "game_id"))
+	if err != nil {
+		httpjson.WriteError(w, r, err)
+		return
+	}
+	httpjson.WriteSuccess(w, r, http.StatusOK, result, false)
+}
+
+func (h *Handler) snapshot(w http.ResponseWriter, r *http.Request) {
+	session, ok := identity.SessionFromContext(r.Context())
+	if !ok {
+		httpjson.WriteError(w, r, authRequired())
+		return
+	}
+	source := h.snapshots
+	if source == nil {
+		httpjson.WriteError(w, r, dependencyError())
+		return
+	}
+	afterSeq := uint64(0)
+	if value := r.URL.Query().Get("after_seq"); value != "" {
+		parsed, err := strconv.ParseUint(value, 10, 64)
+		if err != nil {
+			httpjson.WriteError(w, r, apperror.New("INVALID_SEQ_RANGE", "after_seq is invalid.", false, nil))
+			return
+		}
+		afterSeq = parsed
+	}
+	limit := maxGameSnapshotEvents
+	if value := r.URL.Query().Get("limit"); value != "" {
+		parsed, err := strconv.Atoi(value)
+		if err != nil || parsed < 1 || parsed > maxGameSnapshotEvents {
+			httpjson.WriteError(w, r, validationError("limit must be between 1 and 200"))
+			return
+		}
+		limit = parsed
+	}
+	result, err := source.Snapshot(
+		r.Context(),
+		session.UserID,
+		chi.URLParam(r, "game_id"),
+		afterSeq,
+		limit,
+	)
 	if err != nil {
 		httpjson.WriteError(w, r, err)
 		return

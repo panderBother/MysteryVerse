@@ -1,6 +1,7 @@
 import { http } from "../../api/http";
 import type {
   ClueID,
+  GameSnapshotResponse,
   GameID,
   PlayerID,
   Room,
@@ -163,6 +164,24 @@ export interface RematchResult {
 
 export function getGameProjection(gameID: string): Promise<GameProjection> {
   return http.get<GameProjection>(`/games/${gameID}/projection`);
+}
+
+export function getGameSnapshot(
+  gameID: string,
+  options: {
+    afterSeq?: number;
+    limit?: number;
+  } = {},
+): Promise<GameSnapshotResponse> {
+  const params = new URLSearchParams();
+  if (options.afterSeq !== undefined) {
+    params.set("after_seq", String(options.afterSeq));
+  }
+  if (options.limit !== undefined) {
+    params.set("limit", String(options.limit));
+  }
+  const query = params.size > 0 ? `?${params.toString()}` : "";
+  return http.get<GameSnapshotResponse>(`/games/${gameID}/snapshot${query}`);
 }
 
 export function getMyRole(gameID: string): Promise<RoleView> {

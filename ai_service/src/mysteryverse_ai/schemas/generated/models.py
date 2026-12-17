@@ -1893,6 +1893,68 @@ class GameControlRequest(BaseModel):
     expected_version: Annotated[int, Field(ge=0)]
 
 
+class Status5(StrEnum):
+    running = "running"
+    paused = "paused"
+    completed = "completed"
+    aborted = "aborted"
+
+
+class GameSnapshotViewer(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    player_id: PlayerID
+    role_id: str
+
+
+class Type(StrEnum):
+    read = "read"
+    opening = "opening"
+    search = "search"
+    discussion = "discussion"
+    vote = "vote"
+    settlement = "settlement"
+
+
+class GameSnapshotPhase(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    key: Annotated[str, Field(min_length=1)]
+    type: Type
+    title: Annotated[str, Field(min_length=1)]
+    started_at: Timestamp
+    deadline_at: Timestamp | None
+    paused: bool
+
+
+class GameSnapshotPlayer(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    player_id: PlayerID
+    seat_no: Annotated[int, Field(ge=0)]
+    display_name: Annotated[str, Field(min_length=1)]
+    status: str
+    reading_complete: bool
+
+
+class GameSnapshotEvent(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    event_id: EventID
+    event_type: Annotated[str, Field(min_length=1)]
+    stream: Literal["game"]
+    stream_id: GameID
+    seq: Annotated[int, Field(ge=0)]
+    schema_version: Annotated[int, Field(ge=1)]
+    game_id: GameID
+    timestamp: Timestamp
+    payload: Metadata
+
+
 class AgentExecutionContext(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
@@ -1923,6 +1985,38 @@ class AgentResponse(BaseModel):
     tool_calls: list[AgentToolCall] | None = None
     steps: list[AgentTraceStep] | None = None
     error: AIError | None = None
+
+
+class GameSnapshotProjection(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    game_id: GameID
+    room_id: RoomID
+    game_type: GameType
+    status: Status5
+    state_version: Annotated[int, Field(ge=0)]
+    event_seq: Annotated[int, Field(ge=0)]
+    viewer: GameSnapshotViewer
+    phase: GameSnapshotPhase
+    players: list[GameSnapshotPlayer]
+    public_state: Metadata
+    private_state: Metadata
+    available_actions: list[str]
+    viewer_capabilities: list[str]
+
+
+class GameSnapshotResponse(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    projection: GameSnapshotProjection
+    events: Annotated[list[GameSnapshotEvent], Field(max_length=200)]
+    current_seq: Annotated[int, Field(ge=0)]
+    state_version: Annotated[int, Field(ge=0)]
+    has_more: bool
+    requires_snapshot: bool
+    generated_at: Timestamp
 
 
 class AgentRequest(BaseModel):

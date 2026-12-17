@@ -402,6 +402,7 @@ deadline 可触发推进。客户端不能提交阶段序号、事件、身份�
 | --- | --- | --- | --- | --- |
 | G01 | GET | `/api/v1/games/{game_id}/projection` | 获取当前游戏投影 | `game_player` |
 | G02 | GET | `/api/v1/games/{game_id}/events` | 查询投影后的事件增量 | `game_player` |
+| G02A | GET | `/api/v1/games/{game_id}/snapshot` | 获取授权游戏大快照 | `game_player` |
 | G03 | POST | `/api/v1/games/{game_id}/reconnect` | 断线重连同步 | `game_player` |
 | G04 | GET | `/api/v1/games/{game_id}/messages` | 查询聊天消息 | `game_player` |
 | G05 | POST | `/api/v1/games/{game_id}/messages` | 发送聊天消息 | `game_player` |
@@ -1107,6 +1108,18 @@ deadline 可触发推进。客户端不能提交阶段序号、事件、身份�
 - 权限规则：`include_private` 只允许本人/角色 scope；每个事件已经是投影结果，不直接序列化 `game_events.payload`。
 - 错误码：`GAME_NOT_FOUND`、`NOT_GAME_PLAYER`、`INVALID_SEQ_RANGE`、`EVENT_GAP_TOO_LARGE`。
 - 幂等性：GET 安全可重试。
+
+#### G02A 获取游戏大快照
+
+- 方法与 URL：`GET /api/v1/games/{game_id}/snapshot`
+- 鉴权/权限：`game_player`；快照必须由 Go Runtime 按当前 viewer 重建。
+- 请求字段：Path `game_id`；Query `after_seq`（默认 0）、`limit`（默认 200，最大 200）。
+- 请求示例：`GET /api/v1/games/01J9Z3K4M7Q2R8T5V6W1X10000/snapshot?after_seq=120&limit=200`
+- 响应结构：`projection`、`events`（最多 200 条授权事件增量）、`current_seq`、`state_version`、`has_more`、`requires_snapshot`、`generated_at`。
+- 响应示例：`{"data":{"projection":{"game_id":"01J9Z3K4M7Q2R8T5V6W1X10000","room_id":"01J9Z3K4M7Q2R8T5V6W1X20000","status":"running","state_version":18,"event_seq":185,"viewer":{"player_id":"01J9Z3K4M7Q2R8T5V6W1X40000","role_id":"01J9Z3K4M7Q2R8T5V6W1XD0000"},"phase":{"key":"search_round_1","type":"search","paused":false},"public_state":{},"private_state":{"search_quota":1},"available_actions":["search"],"viewer_capabilities":[]},"events":[{"event_id":"01J9Z3K4M7Q2R8T5V6W1X30000","event_type":"game.clue_unlocked","stream":"game","stream_id":"01J9Z3K4M7Q2R8T5V6W1X10000","seq":185,"payload":{"clue":{"visibility":"private"}}}],"current_seq":185,"state_version":18,"has_more":false,"requires_snapshot":false,"generated_at":"2026-12-17T08:00:00Z"}}`
+- 权限规则：projection 和 events 都执行 Viewer ACL / reveal gate；`game.role_assigned` 等私密事件只返回当前 viewer 可见 payload；不携带无界历史。
+- 错误码：`AUTH_REQUIRED`、`NOT_GAME_PLAYER`、`GAME_NOT_FOUND`、`INVALID_SEQ_RANGE`、`VALIDATION_ERROR`、`DEPENDENCY_ERROR`。
+- 幂等性：GET 安全可重试；不创建 GameSession，不改变状态版本或事件序号。
 
 #### G03 游戏断线重连
 

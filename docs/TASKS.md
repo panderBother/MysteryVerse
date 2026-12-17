@@ -825,6 +825,16 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     WebSocket 实时同步仍依赖未批准 ADR，本测试使用现有 REST 刷新/轮询；
     Docker/Compose 和生产部署继续 NOT VERIFIED。
 
+- `REALTIME-R7`：Game 大快照优先 HTTP 获取。
+  - **状态**：`DONE`；仅覆盖 GATE-WS 第 14 项本地实现与验证，不宣称 GATE-WS 通过。
+  - **Decision**：Go Runtime 仍是唯一权威状态源；HTTP snapshot 复用 WS snapshot source，不建立第二套状态机制。响应 `events` 上限 200，`after_seq` 用于授权增量补偿；所有字段由 Viewer 投影重建，WS 消息继续不承载无界历史。
+  - **实际变更**：`packages/contracts/json-schema/mysteryverse.schema.json`、三端生成类型与 registry/fingerprint；`backend/internal/game/runtime/http.go`、`model.go`、`helpers.go`、`http_integration_test.go`；`backend/internal/realtime/snapshot.go`；`backend/cmd/api/main.go`；`apps/web/src/features/game/api.ts`、`apps/web/src/pages/game/GamePage.tsx`；`apps/web/tests/game-rematch.test.tsx`；`docs/API_DESIGN.md`、`docs/architecture/gate-ws-checklist.md`、`docs/PLAYABLE_MVP_STATUS.md`。
+  - **实现语义**：新增 `GET /api/v1/games/{game_id}/snapshot`；鉴权、`after_seq`、`limit=1..200`、未授权/越权/缺失依赖和私密字段均由服务端校验；GamePage 初始投影改走 snapshot，保留 REST fallback 与 WS 增量通道。
+  - **测试命令**：`scripts/contracts.ps1 check`；`go build ./...`、`go vet ./...`、`go test ./... -count=1`（`MYSQL_TEST_DSN` / `MYSQL_MIGRATION_TEST_DSN`）；Web format / lint / typecheck / Vitest / build；`scripts/database.ps1 check`。
+  - **测试结果**：以上命令 PASS；Go HTTP integration 覆盖 401、403、limit 校验、404、授权快照、cursor 对齐与 `other_roles` 泄漏拒绝；Vitest 14 files / 84 tests PASS。
+  - **验收证据**：`TestHTTPGameStartAndProjection` 本地真实 MySQL PASS；Contracts check / SQLC check PASS；Web build PASS。
+  - **剩余风险**：`npx playwright test --reporter=line` 当前环境为 5 passed / 10 failed；失败集中在 `/rooms/create` 点击后未发出建房 POST，另有 1 个用例要求 `MYSQL_CLI`；该失败与本轮 snapshot 变更无代码路径交集，但未据此宣称完整 E2E PASS。生产大快照性能、多实例与 GATE-WS 继续为 NOT VERIFIED。
+
 可以先行：
 
 - P0-INF-001 及无 Proposed 语义的工程骨架。

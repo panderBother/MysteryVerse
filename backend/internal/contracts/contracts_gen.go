@@ -1023,6 +1023,163 @@ type GameResumed struct {
 	StateVersion int `json:"state_version"`
 }
 
+// Authorized game event delta item rebuilt by the Go runtime Viewer projection.
+type GameSnapshotEvent struct {
+	// EventID corresponds to the JSON schema field "event_id".
+	EventID EventID `json:"event_id"`
+
+	// EventType corresponds to the JSON schema field "event_type".
+	EventType string `json:"event_type"`
+
+	// GameID corresponds to the JSON schema field "game_id".
+	GameID GameID `json:"game_id"`
+
+	// Payload corresponds to the JSON schema field "payload".
+	Payload Metadata `json:"payload"`
+
+	// SchemaVersion corresponds to the JSON schema field "schema_version".
+	SchemaVersion int `json:"schema_version"`
+
+	// Seq corresponds to the JSON schema field "seq".
+	Seq int `json:"seq"`
+
+	// Stream corresponds to the JSON schema field "stream".
+	Stream string `json:"stream"`
+
+	// StreamID corresponds to the JSON schema field "stream_id".
+	StreamID GameID `json:"stream_id"`
+
+	// Timestamp corresponds to the JSON schema field "timestamp".
+	Timestamp Timestamp `json:"timestamp"`
+}
+
+type GameSnapshotPhase struct {
+	// DeadlineAt corresponds to the JSON schema field "deadline_at".
+	DeadlineAt interface{} `json:"deadline_at"`
+
+	// Key corresponds to the JSON schema field "key".
+	Key string `json:"key"`
+
+	// Paused corresponds to the JSON schema field "paused".
+	Paused bool `json:"paused"`
+
+	// StartedAt corresponds to the JSON schema field "started_at".
+	StartedAt Timestamp `json:"started_at"`
+
+	// Title corresponds to the JSON schema field "title".
+	Title string `json:"title"`
+
+	// Type corresponds to the JSON schema field "type".
+	Type GameSnapshotPhaseType `json:"type"`
+}
+
+type GameSnapshotPhaseType string
+
+const GameSnapshotPhaseTypeDiscussion GameSnapshotPhaseType = "discussion"
+const GameSnapshotPhaseTypeOpening GameSnapshotPhaseType = "opening"
+const GameSnapshotPhaseTypeRead GameSnapshotPhaseType = "read"
+const GameSnapshotPhaseTypeSearch GameSnapshotPhaseType = "search"
+const GameSnapshotPhaseTypeSettlement GameSnapshotPhaseType = "settlement"
+const GameSnapshotPhaseTypeVote GameSnapshotPhaseType = "vote"
+
+type GameSnapshotPlayer struct {
+	// DisplayName corresponds to the JSON schema field "display_name".
+	DisplayName string `json:"display_name"`
+
+	// PlayerID corresponds to the JSON schema field "player_id".
+	PlayerID PlayerID `json:"player_id"`
+
+	// ReadingComplete corresponds to the JSON schema field "reading_complete".
+	ReadingComplete bool `json:"reading_complete"`
+
+	// SeatNo corresponds to the JSON schema field "seat_no".
+	SeatNo int `json:"seat_no"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status string `json:"status"`
+}
+
+type GameSnapshotProjection struct {
+	// AvailableActions corresponds to the JSON schema field "available_actions".
+	AvailableActions []string `json:"available_actions"`
+
+	// EventSeq corresponds to the JSON schema field "event_seq".
+	EventSeq int `json:"event_seq"`
+
+	// GameID corresponds to the JSON schema field "game_id".
+	GameID GameID `json:"game_id"`
+
+	// GameType corresponds to the JSON schema field "game_type".
+	GameType GameType `json:"game_type"`
+
+	// Phase corresponds to the JSON schema field "phase".
+	Phase GameSnapshotPhase `json:"phase"`
+
+	// Players corresponds to the JSON schema field "players".
+	Players []GameSnapshotPlayer `json:"players"`
+
+	// PrivateState corresponds to the JSON schema field "private_state".
+	PrivateState Metadata `json:"private_state"`
+
+	// PublicState corresponds to the JSON schema field "public_state".
+	PublicState Metadata `json:"public_state"`
+
+	// RoomID corresponds to the JSON schema field "room_id".
+	RoomID RoomID `json:"room_id"`
+
+	// StateVersion corresponds to the JSON schema field "state_version".
+	StateVersion int `json:"state_version"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status GameSnapshotProjectionStatus `json:"status"`
+
+	// Viewer corresponds to the JSON schema field "viewer".
+	Viewer GameSnapshotViewer `json:"viewer"`
+
+	// ViewerCapabilities corresponds to the JSON schema field "viewer_capabilities".
+	ViewerCapabilities []string `json:"viewer_capabilities"`
+}
+
+type GameSnapshotProjectionStatus string
+
+const GameSnapshotProjectionStatusAborted GameSnapshotProjectionStatus = "aborted"
+const GameSnapshotProjectionStatusCompleted GameSnapshotProjectionStatus = "completed"
+const GameSnapshotProjectionStatusPaused GameSnapshotProjectionStatus = "paused"
+const GameSnapshotProjectionStatusRunning GameSnapshotProjectionStatus = "running"
+
+// Authorized HTTP game snapshot used for large initial/restoration loads. Event
+// history is bounded and always rebuilt through the Go runtime Viewer projection.
+type GameSnapshotResponse struct {
+	// CurrentSeq corresponds to the JSON schema field "current_seq".
+	CurrentSeq int `json:"current_seq"`
+
+	// Events corresponds to the JSON schema field "events".
+	Events []GameSnapshotEvent `json:"events"`
+
+	// GeneratedAt corresponds to the JSON schema field "generated_at".
+	GeneratedAt Timestamp `json:"generated_at"`
+
+	// HasMore corresponds to the JSON schema field "has_more".
+	HasMore bool `json:"has_more"`
+
+	// Projection corresponds to the JSON schema field "projection".
+	Projection GameSnapshotProjection `json:"projection"`
+
+	// RequiresSnapshot corresponds to the JSON schema field "requires_snapshot".
+	RequiresSnapshot bool `json:"requires_snapshot"`
+
+	// StateVersion corresponds to the JSON schema field "state_version".
+	StateVersion int `json:"state_version"`
+}
+
+type GameSnapshotViewer struct {
+	// PlayerID corresponds to the JSON schema field "player_id".
+	PlayerID PlayerID `json:"player_id"`
+
+	// RoleID corresponds to the JSON schema field "role_id".
+	RoleID string `json:"role_id"`
+}
+
 type GameStarted struct {
 	// EngineVersion corresponds to the JSON schema field "engine_version".
 	EngineVersion string `json:"engine_version"`

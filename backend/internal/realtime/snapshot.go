@@ -32,15 +32,7 @@ type GameSnapshotProvider struct {
 	now    func() time.Time
 }
 
-type GameSnapshot struct {
-	Projection       runtime.Projection  `json:"projection"`
-	Events           []runtime.EventView `json:"events"`
-	CurrentSeq       uint64              `json:"current_seq"`
-	StateVersion     uint64              `json:"state_version"`
-	HasMore          bool                `json:"has_more"`
-	RequiresSnapshot bool                `json:"requires_snapshot"`
-	GeneratedAt      time.Time           `json:"generated_at"`
-}
+type GameSnapshot = runtime.SnapshotResult
 
 func NewGameSnapshotProvider(source GameSource) *GameSnapshotProvider {
 	return &GameSnapshotProvider{

@@ -210,3 +210,7 @@ func gameNotFoundError() error {
 func notGamePlayerError() error {
 	return apperror.New("NOT_GAME_PLAYER", "The user is not a game player.", false, nil)
 }
+
+func dependencyError() error {
+	return apperror.New("DEPENDENCY_ERROR", "The game snapshot source is unavailable.", true, nil)
+}

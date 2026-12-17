@@ -4,12 +4,12 @@
 > 状态类型：Current implementation index
 > 目标：以本地可启动、多人加入、完成一局推理游戏为当前开发主线。
 > 边界：DQ-22、DQ-20、ADR-001/007/008 与 AI DM 仍为 Proposed / 未批准门禁；
-> Realtime R1/R2/R3/R3b/R4A/R4B-1/R4B-2/R4B-3 已完成协议冻结、Go commit 后
+> Realtime R1/R2/R3/R3b/R4A/R4B-1/R4B-2/R4B-3/R7 已完成协议冻结、Go commit 后
 > outbox fanout、ticket + `mvws.v1` 握手、game/room/room_chat 订阅快照、
 > 心跳/背压、授权连接注册表、Redis push bridge、Room Runtime 与
 > StartCoordinator direct room event fanout；RoomPage room/room_chat 与
 > GamePage game Web reducer 已接入，真实 MySQL/Redis/API/GamePage 重连 E2E
-> 已验证；R5 已完成本地双实例、Session 撤销、人为 seq gap 与权限补偿 E2E。GATE-WS 未通过；生产多实例仍 NOT VERIFIED。
+> 已验证；R5 已完成本地双实例、Session 撤销、人为 seq gap 与权限补偿 E2E；R7 已提供 Game 大快照优先 HTTP 路径。GATE-WS 未通过；生产多实例仍 NOT VERIFIED。
 
 ## 1. 状态定义
 
@@ -51,7 +51,7 @@
 | J. 游戏阶段管理 | PARTIAL | TESTED（Domain + Go integration）；控制契约 FROZEN | 阶段配置、StateVersion | pause/resume HTTP、Timer Worker 未完成 | 支持阅读完成、房主推进和 HTTP `advance-phase` | P2 | R3 实现 pause/resume 与 Timer |
 | K. 玩家行动 | PARTIAL | TESTED（Go + Web API） | 当前阶段、角色权限 | 质询/讨论等复杂行动未进入当前闭环 | 阅读完成、搜证、投票可操作 | P2 | 先完成当前最小案件闭环 |
 | L. 投票 | IMPLEMENTED | TESTED（Go + Web API） | 投票阶段、投票资格 | 平票重投和复杂组合规则未冻结 | 玩家可提交指控或弃权 | P2 | 保持候选规则，不擅自冻结 DSL |
-| M. 游戏状态同步 | PARTIAL | TESTED（REST + Go fanout + Room/GamePage Web Vitest + Playwright）；WS 契约 FROZEN | Projection/Events/seq | R5 已完成本地验证；生产多实例与 GATE-WS NOT VERIFIED | Waiting Room 和 GamePage 快照/增量已接 React Query，REST fallback 保留 | P2 | 生产 Realtime 验收 |
+| M. 游戏状态同步 | PARTIAL | TESTED（REST + HTTP Snapshot + Go fanout + Room/GamePage Web Vitest + Playwright）；WS 契约 FROZEN | Projection/Events/seq | R5 已完成本地验证；R7 Game HTTP snapshot 已本地验证；生产多实例与 GATE-WS NOT VERIFIED | Waiting Room 和 GamePage 快照/增量已接 React Query，GamePage 初始加载走授权 HTTP snapshot，REST fallback 保留 | P2 | 生产 Realtime 验收 |
 | N. 胜负判定 | IMPLEMENTED | TESTED（Go） | 投票完成或超时 | 复杂阵营/组合目标未冻结 | 当前支持唯一指认/平票规则 | P2 | 继续使用已实现候选规则 |
 | O. 结算 | IMPLEMENTED | TESTED（Go + Web API） | game_results | AI 点评仍 P1/Blocked | 可查看结果、胜方和揭示角色 | P2 | 端到端截图/回归 |
 | P. 退出与重开 | IMPLEMENTED | TESTED（Unit + Web）；DB Integration SKIPPED | Game Result、Script Version、Room Create | 真实 MySQL Rematch E2E 未验证 | 可创建同剧本版本的新 Room 并重新准备 | P0 | 真实 API/MySQL 验证 |
@@ -237,7 +237,7 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
 | Search 自动推进 | VERIFIED / TESTED | B 搜查后所有玩家配额耗尽，Go Runtime 自动进入 vote |
 | 非法行动保护 | VERIFIED / TESTED | Search 阶段非法 vote 被拒绝且 state_version 不变 |
 | 结算 / History / Rematch | VERIFIED / TESTED | 双浏览器完整 lifecycle E2E 继续通过 |
-| Realtime 协议 | CONTRACT FROZEN / GO COMMIT-OUTBOX + R4B-3/R4B-4 FANOUT + R4-WEB ROOM/GAME SYNC + R5 MULTI-INSTANCE + R6 PRESENCE | ADR-002/004/005/006 Accepted；Redis adapter、snapshot primitive、viewer fanout、outbox 补偿、三流订阅快照、registry + Redis push bridge、Room Runtime 与 StartCoordinator direct room event fanout、RoomPage room/room_chat 与 GamePage game reducer、双实例/撤销/gap/权限补偿和 room presence 已测试；真实单实例/双实例 room/game 重连 E2E 通过 |
+| Realtime 协议 | CONTRACT FROZEN / GO COMMIT-OUTBOX + R4B-3/R4B-4 FANOUT + R4-WEB ROOM/GAME SYNC + R5 MULTI-INSTANCE + R6 PRESENCE + R7 GAME HTTP SNAPSHOT | ADR-002/004/005/006 Accepted；Redis adapter、snapshot primitive、viewer fanout、outbox 补偿、三流订阅快照、registry + Redis push bridge、Room Runtime 与 StartCoordinator direct room event fanout、RoomPage room/room_chat 与 GamePage game reducer、双实例/撤销/gap/权限补偿、room presence 和 R7 上限 200 条授权事件的 Game HTTP snapshot 已测试；真实单实例/双实例 room/game 重连 E2E 通过 |
 
 ### 18.2 实现边界
 

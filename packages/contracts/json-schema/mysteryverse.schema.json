@@ -4974,7 +4974,287 @@
       "required": [
         "expected_version"
       ]
+    },
+    "GameSnapshotProjection": {
+      "title": "GameSnapshotProjection",
+      "type": "object",
+      "additionalProperties": false,
+      "x-contract-status": "accepted",
+      "x-decision": "ADR-002/ADR-004",
+      "properties": {
+        "game_id": {
+          "$ref": "#/$defs/GameID"
+        },
+        "room_id": {
+          "$ref": "#/$defs/RoomID"
+        },
+        "game_type": {
+          "$ref": "#/$defs/GameType"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "running",
+            "paused",
+            "completed",
+            "aborted"
+          ]
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "event_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "viewer": {
+          "$ref": "#/$defs/GameSnapshotViewer"
+        },
+        "phase": {
+          "$ref": "#/$defs/GameSnapshotPhase"
+        },
+        "players": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GameSnapshotPlayer"
+          }
+        },
+        "public_state": {
+          "$ref": "#/$defs/Metadata"
+        },
+        "private_state": {
+          "$ref": "#/$defs/Metadata"
+        },
+        "available_actions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "viewer_capabilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "game_id",
+        "room_id",
+        "game_type",
+        "status",
+        "state_version",
+        "event_seq",
+        "viewer",
+        "phase",
+        "players",
+        "public_state",
+        "private_state",
+        "available_actions",
+        "viewer_capabilities"
+      ]
+    },
+    "GameSnapshotViewer": {
+      "title": "GameSnapshotViewer",
+      "type": "object",
+      "additionalProperties": false,
+      "x-contract-status": "accepted",
+      "properties": {
+        "player_id": {
+          "$ref": "#/$defs/PlayerID"
+        },
+        "role_id": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "player_id",
+        "role_id"
+      ]
+    },
+    "GameSnapshotPhase": {
+      "title": "GameSnapshotPhase",
+      "type": "object",
+      "additionalProperties": false,
+      "x-contract-status": "accepted",
+      "properties": {
+        "key": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "read",
+            "opening",
+            "search",
+            "discussion",
+            "vote",
+            "settlement"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1
+        },
+        "started_at": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "deadline_at": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Timestamp"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "paused": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "key",
+        "type",
+        "title",
+        "started_at",
+        "deadline_at",
+        "paused"
+      ]
+    },
+    "GameSnapshotPlayer": {
+      "title": "GameSnapshotPlayer",
+      "type": "object",
+      "additionalProperties": false,
+      "x-contract-status": "accepted",
+      "properties": {
+        "player_id": {
+          "$ref": "#/$defs/PlayerID"
+        },
+        "seat_no": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "display_name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "type": "string"
+        },
+        "reading_complete": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "player_id",
+        "seat_no",
+        "display_name",
+        "status",
+        "reading_complete"
+      ]
+    },
+    "GameSnapshotEvent": {
+      "title": "GameSnapshotEvent",
+      "description": "Authorized game event delta item rebuilt by the Go runtime Viewer projection.",
+      "type": "object",
+      "additionalProperties": false,
+      "x-contract-status": "accepted",
+      "x-decision": "ADR-002/ADR-004",
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/EventID"
+        },
+        "event_type": {
+          "type": "string",
+          "minLength": 1
+        },
+        "stream": {
+          "type": "string",
+          "const": "game"
+        },
+        "stream_id": {
+          "$ref": "#/$defs/GameID"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "schema_version": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "game_id": {
+          "$ref": "#/$defs/GameID"
+        },
+        "timestamp": {
+          "$ref": "#/$defs/Timestamp"
+        },
+        "payload": {
+          "$ref": "#/$defs/Metadata"
+        }
+      },
+      "required": [
+        "event_id",
+        "event_type",
+        "stream",
+        "stream_id",
+        "seq",
+        "schema_version",
+        "game_id",
+        "timestamp",
+        "payload"
+      ]
+    },
+    "GameSnapshotResponse": {
+      "title": "GameSnapshotResponse",
+      "description": "Authorized HTTP game snapshot used for large initial/restoration loads. Event history is bounded and always rebuilt through the Go runtime Viewer projection.",
+      "type": "object",
+      "additionalProperties": false,
+      "x-contract-status": "accepted",
+      "x-decision": "ADR-002/ADR-004",
+      "properties": {
+        "projection": {
+          "$ref": "#/$defs/GameSnapshotProjection"
+        },
+        "events": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/GameSnapshotEvent"
+          },
+          "maxItems": 200
+        },
+        "current_seq": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "state_version": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "has_more": {
+          "type": "boolean"
+        },
+        "requires_snapshot": {
+          "type": "boolean"
+        },
+        "generated_at": {
+          "$ref": "#/$defs/Timestamp"
+        }
+      },
+      "required": [
+        "projection",
+        "events",
+        "current_seq",
+        "state_version",
+        "has_more",
+        "requires_snapshot",
+        "generated_at"
+      ]
     }
   }
 }
-

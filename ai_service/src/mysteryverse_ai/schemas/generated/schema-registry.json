@@ -40,7 +40,7 @@
     "memory_freeze": "blocked_by_ADR-001",
     "websocket_freeze": "unblocked_by_ADR-002"
   },
-  "definitions_count": 149,
+  "definitions_count": 155,
   "schemas": [
     {
       "schema_id": "mv.runtime.a-i-error",
@@ -1408,6 +1408,156 @@
       "deprecated_at": null,
       "sunset_at": null,
       "definition_sha256": "fff15833ce1b88d09cb7415a5a4c0e1c0530bc63c464aabddc913992ba657162",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "active",
+          "compatibility": "backward",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.public.game-snapshot-event",
+      "name": "GameSnapshotEvent",
+      "definition": "#/$defs/GameSnapshotEvent",
+      "version": "1.0.0",
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
+      "owner": "go-game",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "4a43b19beaf552c1f93eebeae5b225692c9ef4363553cb01bd2f6cc8ddbb8ca9",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "active",
+          "compatibility": "backward",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.public.game-snapshot-phase",
+      "name": "GameSnapshotPhase",
+      "definition": "#/$defs/GameSnapshotPhase",
+      "version": "1.0.0",
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
+      "owner": "contracts",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "1d023548382b9703c68523db09eb3e8515ea4af1302bd9fb1194df5e7502b77f",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "active",
+          "compatibility": "backward",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.public.game-snapshot-player",
+      "name": "GameSnapshotPlayer",
+      "definition": "#/$defs/GameSnapshotPlayer",
+      "version": "1.0.0",
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
+      "owner": "contracts",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "edf24c7faf00bb5b0c56364a4632ea0f4de7589a413aa25a978e0a5012aac8e2",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "active",
+          "compatibility": "backward",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.public.game-snapshot-projection",
+      "name": "GameSnapshotProjection",
+      "definition": "#/$defs/GameSnapshotProjection",
+      "version": "1.0.0",
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
+      "owner": "contracts",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "9ad3b024d85f80ef8fb200431a85a4d322b5744b221e5804261506e1853e820f",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "active",
+          "compatibility": "backward",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.public.game-snapshot-response",
+      "name": "GameSnapshotResponse",
+      "definition": "#/$defs/GameSnapshotResponse",
+      "version": "1.0.0",
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
+      "owner": "contracts",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "95188963685b6572e1bd1f9d11096779f34e8ec653ab2022fb3a8f1e82081ea2",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "active",
+          "compatibility": "backward",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.public.game-snapshot-viewer",
+      "name": "GameSnapshotViewer",
+      "definition": "#/$defs/GameSnapshotViewer",
+      "version": "1.0.0",
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
+      "owner": "contracts",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "5f15a08a30d623ada03178686d7b8f647f3cd10e973aec6e05dcdc1897d91668",
       "version_history": [
         {
           "version": "1.0.0",
