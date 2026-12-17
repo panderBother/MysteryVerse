@@ -247,7 +247,7 @@ describe("GameRealtimeSync", () => {
     socket.emit(envelope(4));
     expect(harness.resyncs).toHaveLength(1);
     expect(socket.closed).toBe(false);
-    expect(JSON.parse(socket.sent[1]!)).toEqual({
+    expect(JSON.parse(socket.sent[2]!)).toEqual({
       event_type: "resync.request",
       schema_version: 1,
       payload: {
@@ -319,4 +319,20 @@ it("closes permanently after a session revocation", async () => {
   await vi.advanceTimersByTimeAsync(20_000);
   expect(harness.issueTicket).toHaveBeenCalledTimes(1);
   expect(harness.sockets).toHaveLength(1);
+});
+it("acknowledges accepted game events once", async () => {
+  const harness = createHarness();
+  await openFirst(harness);
+  const socket = harness.sockets[0]!;
+
+  socket.emit(envelope(1));
+  socket.emit(envelope(1));
+
+  expect(harness.events).toHaveLength(1);
+  expect(JSON.parse(socket.sent[1]!)).toEqual({
+    event_type: "message.ack",
+    schema_version: 1,
+    payload: { event_id: "event-1" },
+  });
+  expect(socket.sent).toHaveLength(2);
 });

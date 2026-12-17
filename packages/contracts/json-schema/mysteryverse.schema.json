@@ -603,6 +603,22 @@
         ]
       }
     },
+    "WebSocketMessageAckPayload": {
+      "title": "WebSocketMessageAckPayload",
+      "description": "Client acknowledgement for one previously delivered server event. ACK is transport bookkeeping only and never mutates authoritative state.",
+      "type": "object",
+      "additionalProperties": false,
+      "x-contract-status": "accepted",
+      "x-decision": "ADR-002",
+      "properties": {
+        "event_id": {
+          "$ref": "#/$defs/EventID"
+        }
+      },
+      "required": [
+        "event_id"
+      ]
+    },
     "GameEvent": {
       "title": "GameEvent",
       "type": "object",
@@ -4961,3 +4977,4 @@
     }
   }
 }
+

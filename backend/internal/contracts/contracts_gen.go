@@ -2957,6 +2957,13 @@ type WebSocketEnvelope struct {
 	Timestamp Timestamp `json:"timestamp"`
 }
 
+// Client acknowledgement for one previously delivered server event. ACK is
+// transport bookkeeping only and never mutates authoritative state.
+type WebSocketMessageAckPayload struct {
+	// EventID corresponds to the JSON schema field "event_id".
+	EventID EventID `json:"event_id"`
+}
+
 type WebSocketStream string
 
 const WebSocketStreamAiProgress WebSocketStream = "ai_progress"

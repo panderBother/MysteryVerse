@@ -128,6 +128,14 @@ export interface ResyncRequest {
   payload: ResyncRequestPayload;
 }
 
+export interface MessageAckRequest {
+  event_type: "message.ack";
+  schema_version: 1;
+  payload: {
+    event_id: string;
+  };
+}
+
 export interface HeartbeatRequest {
   event_type: "heartbeat.ping";
   schema_version: 1;

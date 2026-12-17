@@ -8,6 +8,7 @@ import {
   type RealtimeSubscriptionRequest,
   type RealtimeTicket,
   type RealtimeTicketRequest,
+  type MessageAckRequest,
   type ResyncRequest,
   type RoomChatSnapshotPayload,
   type RoomResyncRequestPayload,
@@ -152,6 +153,23 @@ export class RealtimeSocket {
     this.callbacks.onSessionRevoked?.();
     this.callbacks.onStatus("closed");
     this.socket.close(4003, "session_revoked");
+  }
+
+  requestMessageAck(eventID: string): boolean {
+    if (this.closed || !this.subscribed) {
+      return false;
+    }
+    const request: MessageAckRequest = {
+      event_type: "message.ack",
+      schema_version: 1,
+      payload: { event_id: eventID },
+    };
+    try {
+      this.socket.send(JSON.stringify(request));
+      return true;
+    } catch {
+      return false;
+    }
   }
 
   requestResync(payload: RoomResyncRequestPayload): boolean {

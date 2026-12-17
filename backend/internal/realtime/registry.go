@@ -17,6 +17,8 @@ type outboundWriter interface {
 // connectionState is one live WebSocket connection and its subscription state.
 // Subscription membership is always re-checked against ticket claims before
 // delivery; Redis channel names never grant authorization by themselves.
+const messageAckWindow = 256
+
 type connectionState struct {
 	id      string
 	claims  TicketClaims
@@ -32,6 +34,9 @@ type connectionState struct {
 	gameSeq    uint64
 	hasRoomSeq bool
 	hasGameSeq bool
+
+	ackedIDs []string
+	ackCount int
 }
 
 // TrackRoomSeq remembers the server-generated room snapshot boundary. It is
@@ -50,6 +55,33 @@ func (c *connectionState) TrackGameSeq(seq uint64) {
 	defer c.mu.Unlock()
 	c.gameSeq = seq
 	c.hasGameSeq = true
+}
+
+// TrackMessageAck remembers a bounded recent ack window. Repeated ACKs are
+// idempotent and do not advance the count. This is transport bookkeeping and
+// never changes authoritative game state.
+func (c *connectionState) TrackMessageAck(eventID string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, acked := range c.ackedIDs {
+		if acked == eventID {
+			return false
+		}
+	}
+	if len(c.ackedIDs) == messageAckWindow {
+		copy(c.ackedIDs, c.ackedIDs[1:])
+		c.ackedIDs[len(c.ackedIDs)-1] = eventID
+	} else {
+		c.ackedIDs = append(c.ackedIDs, eventID)
+	}
+	c.ackCount++
+	return true
+}
+
+func (c *connectionState) ackedMessageCount() int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.ackCount
 }
 
 func (c *connectionState) trackedSequences() (roomSeq, gameSeq uint64, hasRoom, hasGame bool) {

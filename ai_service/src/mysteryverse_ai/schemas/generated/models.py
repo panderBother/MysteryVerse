@@ -412,6 +412,13 @@ class WebSocketEnvelope(BaseModel):
     payload: Any
 
 
+class WebSocketMessageAckPayload(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    event_id: EventID
+
+
 class GameEvent(BaseModel):
     model_config = ConfigDict(
         extra="forbid",

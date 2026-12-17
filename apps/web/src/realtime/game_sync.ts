@@ -125,6 +125,7 @@ export class GameRealtimeSync {
             }
             if (result === "accepted") {
               this.callbacks.onEvent(envelope);
+              this.client?.requestMessageAck(envelope.event_id);
             }
           },
           onResync: this.callbacks.onResync,

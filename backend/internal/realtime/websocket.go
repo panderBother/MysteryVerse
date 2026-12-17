@@ -127,6 +127,10 @@ type roomChatSubscribePayload struct {
 	ProtocolVersion string `json:"protocol_version"`
 }
 
+type messageAckPayload struct {
+	EventID string `json:"event_id"`
+}
+
 type heartbeatPingPayload struct {
 	ClientTime string `json:"client_time,omitempty"`
 }
@@ -339,7 +343,8 @@ func (s *WebSocketServer) handleSubscribe(
 			_ = s.presence.Join(ctx, roomID, claims.UserID)
 		}
 		response := map[string]any{
-			"server_time": s.now().UTC().Format(time.RFC3339Nano),
+			"server_time":       s.now().UTC().Format(time.RFC3339Nano),
+			"message_ack_count": state.ackedMessageCount(),
 		}
 		if hasRoomSeq {
 			response["room_seq"] = roomSeq
@@ -355,6 +360,19 @@ func (s *WebSocketServer) handleSubscribe(
 			return false, err
 		}
 		return false, writer.WriteJSON(envelope)
+	case "message.ack":
+		var payload messageAckPayload
+		if err := decodeSubscribePayload(input, &payload); err != nil {
+			return false, err
+		}
+		if input.SchemaVersion != schemaVersion {
+			return false, apperror.New("PROTOCOL_UNSUPPORTED", "The message ack schema version is unsupported.", false, nil)
+		}
+		if payload.EventID == "" || id.Validate(payload.EventID) != nil {
+			return false, apperror.New("VALIDATION_ERROR", "message ack event_id must be a valid ULID.", false, nil)
+		}
+		state.TrackMessageAck(payload.EventID)
+		return false, nil
 	case "resync.request":
 		var payload resyncRequestPayload
 		if err := decodeSubscribePayload(input, &payload); err != nil {
@@ -367,7 +385,7 @@ func (s *WebSocketServer) handleSubscribe(
 	default:
 		return true, apperror.New(
 			"PROTOCOL_UNSUPPORTED",
-			"Only room.subscribe, room_chat.subscribe, game.subscribe, resync.request and heartbeat.ping are supported in R4B.",
+			"Only room.subscribe, room_chat.subscribe, game.subscribe, resync.request, message.ack and heartbeat.ping are supported in R4B.",
 			false,
 			nil,
 		)

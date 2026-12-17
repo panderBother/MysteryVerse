@@ -362,3 +362,109 @@ func TestWebSocketRoomSubscriptionTracksPresence(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 }
+func TestWebSocketMessageAckIsIdempotentAndObservable(t *testing.T) {
+	rooms := &fakeRoomTicketSource{projection: validRoomProjection(ticketUserID)}
+	games := &fakeTicketGameSource{projection: validGameProjection()}
+	service, _ := newTicketService(t, rooms, games)
+	result, err := service.Issue(context.Background(), ticketUserID, TicketIssueInput{RoomID: ticketRoomID, ProtocolVersion: ProtocolVersion})
+	if err != nil {
+		t.Fatalf("Issue() error = %v", err)
+	}
+
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), NewConnectionRegistry(), nil, nil, nil)
+	apiServer := httptest.NewServer(wsServer)
+	t.Cleanup(apiServer.Close)
+
+	conn, _, err := dialRealtime(t, newWebsocketURL(apiServer), nil, ProtocolVersion, ticketSubprotocolPrefix+result.Ticket)
+	if err != nil {
+		t.Fatalf("Dial() error = %v", err)
+	}
+	defer conn.Close()
+	_ = readEnvelope(t, conn)
+
+	firstEventID := id.ULIDGenerator{}.New()
+	for range 2 {
+		if err := conn.WriteJSON(map[string]any{
+			"event_type":     "message.ack",
+			"schema_version": 1,
+			"payload": map[string]any{
+				"event_id": firstEventID,
+			},
+		}); err != nil {
+			t.Fatalf("ack write error = %v", err)
+		}
+	}
+	secondEventID := id.ULIDGenerator{}.New()
+	if err := conn.WriteJSON(map[string]any{
+		"event_type":     "message.ack",
+		"schema_version": 1,
+		"payload": map[string]any{
+			"event_id": secondEventID,
+		},
+	}); err != nil {
+		t.Fatalf("second ack write error = %v", err)
+	}
+
+	if err := conn.WriteJSON(map[string]any{
+		"event_type":     "heartbeat.ping",
+		"schema_version": 1,
+		"payload":        map[string]any{},
+	}); err != nil {
+		t.Fatalf("heartbeat write error = %v", err)
+	}
+	envelope := readEnvelope(t, conn)
+	if envelope.EventType != "heartbeat.pong" {
+		t.Fatalf("pong event = %#v", envelope)
+	}
+	raw, err := json.Marshal(envelope.Payload)
+	if err != nil {
+		t.Fatalf("marshal pong payload error = %v", err)
+	}
+	var payload struct {
+		MessageAckCount int `json:"message_ack_count"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatalf("unmarshal pong payload error = %v", err)
+	}
+	if payload.MessageAckCount != 2 {
+		t.Fatalf("message_ack_count = %d, want 2", payload.MessageAckCount)
+	}
+}
+
+func TestWebSocketMessageAckRejectsInvalidEventID(t *testing.T) {
+	rooms := &fakeRoomTicketSource{projection: validRoomProjection(ticketUserID)}
+	games := &fakeTicketGameSource{projection: validGameProjection()}
+	service, _ := newTicketService(t, rooms, games)
+	result, err := service.Issue(context.Background(), ticketUserID, TicketIssueInput{RoomID: ticketRoomID, ProtocolVersion: ProtocolVersion})
+	if err != nil {
+		t.Fatalf("Issue() error = %v", err)
+	}
+
+	wsServer := NewWebSocketServer(service.store, NewGameSnapshotProvider(games), NewRoomSnapshotProvider(rooms), NewConnectionRegistry(), nil, nil, nil)
+	apiServer := httptest.NewServer(wsServer)
+	t.Cleanup(apiServer.Close)
+
+	conn, _, err := dialRealtime(t, newWebsocketURL(apiServer), nil, ProtocolVersion, ticketSubprotocolPrefix+result.Ticket)
+	if err != nil {
+		t.Fatalf("Dial() error = %v", err)
+	}
+	defer conn.Close()
+	_ = readEnvelope(t, conn)
+
+	if err := conn.WriteJSON(map[string]any{
+		"event_type":     "message.ack",
+		"schema_version": 1,
+		"payload": map[string]any{
+			"event_id": "not-a-ulid",
+		},
+	}); err != nil {
+		t.Fatalf("ack write error = %v", err)
+	}
+	if envelope := readEnvelope(t, conn); envelope.EventType != "server.error" {
+		t.Fatalf("error event = %#v", envelope)
+	}
+	conn.SetReadDeadline(time.Now().Add(time.Second))
+	if _, _, err = conn.ReadMessage(); err == nil {
+		t.Fatal("connection remained open after invalid message ack")
+	}
+}

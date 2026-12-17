@@ -460,6 +460,15 @@ export interface WebSocketEnvelope {
   payload: unknown;
 }
 /**
+ * Client acknowledgement for one previously delivered server event. ACK is transport bookkeeping only and never mutates authoritative state.
+ *
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "WebSocketMessageAckPayload".
+ */
+export interface WebSocketMessageAckPayload {
+  event_id: EventID;
+}
+/**
  * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
  * via the `definition` "GameEvent".
  */

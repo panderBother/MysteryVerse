@@ -141,6 +141,7 @@ export class RoomRealtimeSync {
             }
             if (result === "accepted") {
               this.callbacks.onRoomEvent(envelope);
+              this.client?.requestMessageAck(envelope.event_id);
             }
           },
           onChatMessage: (envelope) => {
@@ -165,6 +166,7 @@ export class RoomRealtimeSync {
             }
             if (result === "accepted") {
               this.callbacks.onChatMessage(envelope);
+              this.client?.requestMessageAck(envelope.event_id);
             }
           },
           onResync: (reason) => {

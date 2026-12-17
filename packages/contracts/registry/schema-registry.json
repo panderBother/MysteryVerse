@@ -40,7 +40,7 @@
     "memory_freeze": "blocked_by_ADR-001",
     "websocket_freeze": "unblocked_by_ADR-002"
   },
-  "definitions_count": 148,
+  "definitions_count": 149,
   "schemas": [
     {
       "schema_id": "mv.runtime.a-i-error",
@@ -3708,6 +3708,31 @@
       "deprecated_at": null,
       "sunset_at": null,
       "definition_sha256": "dd1630252c7dca564302d1a85c47adf9000d548608b4e83ec1a23a1c00076362",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "active",
+          "compatibility": "backward",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.public.web-socket-message-ack-payload",
+      "name": "WebSocketMessageAckPayload",
+      "definition": "#/$defs/WebSocketMessageAckPayload",
+      "version": "1.0.0",
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
+      "owner": "contracts",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "c6d6f843dc04cd3809626afa9e924e248e2c3d2e39ae0c978ae02ce294eb9e1d",
       "version_history": [
         {
           "version": "1.0.0",
