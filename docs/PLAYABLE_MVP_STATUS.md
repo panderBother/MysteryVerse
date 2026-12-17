@@ -9,7 +9,7 @@
 > 心跳/背压、授权连接注册表、Redis push bridge、Room Runtime 与
 > StartCoordinator direct room event fanout；RoomPage room/room_chat 与
 > GamePage game Web reducer 已接入，真实 MySQL/Redis/API/GamePage 重连 E2E
-> 已验证；R5 已完成本地双实例、Session 撤销、人为 seq gap 与权限补偿 E2E；R7 已提供 Game 大快照优先 HTTP 路径；R8 已提供 AI progress/stream 的授权 ticket、viewer 级 publisher、WS 订阅/snapshot 和 Web reducer 本地候选。GATE-WS 未通过；生产多实例和真实 AI 业务 publisher 接入仍 NOT VERIFIED。
+> 已验证；R5 已完成本地双实例、Session 撤销、人为 seq gap 与权限补偿 E2E；R7 已提供 Game 大快照优先 HTTP 路径；R8 已提供 AI progress/stream 的授权 ticket、viewer 级 publisher、WS 订阅/snapshot 和 Web reducer 本地候选；R9 已提供 Go Agent Run progress bridge 本地候选。GATE-WS 未通过；真实 AI 业务调用链、生产多实例仍 NOT VERIFIED。
 
 ## 1. 状态定义
 
@@ -278,7 +278,7 @@ PLAY-008 已用两个独立 Browser Context 完成从注册、建房、加入、
   adapter 和授权快照 primitive 已由 REALTIME-R3 实现；业务事务后 Redis
   viewer fanout 和 MySQL outbox 补偿已由 REALTIME-R3B 实现。
 - `pause/resume` HTTP 控制命令、Timer Worker 和 `room_chat` 广播仍未实现。
-- AI progress / AI stream 只保留字段生命周期，不进入 MVP 实现门禁。
+- AI progress / AI stream 在 R2 时仅有字段生命周期；R8/R9 已提供授权映射与 Go Agent Run progress bridge，但仍无业务调用链。
 - 完整游戏事件 payload 目录、Memory、运营后台和 PlayerContext 契约继续受
   Proposed ADR / DQ 门禁约束。
 
@@ -468,7 +468,32 @@ R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链�
 
 - AI payload 是非权威临时展示；不进入 `game_events`，不修改 Game Runtime 状态，
   断线不保证重放，不宣称 exactly-once。
-- Ticket 授权接口是本地测试 boundary；真实 AI 生成/DM/NPC 业务 publisher 尚未
-  接入，生产 Redis、多实例、负载和长跑仍 `NOT VERIFIED`。
+- Ticket 授权接口是本地测试 boundary；R9 bridge 已可映射 Agent Run lifecycle，但
+  真实业务 handler / Generation Job 尚未接入，生产 Redis、多实例、负载和长跑仍
+  `NOT VERIFIED`。
 - AI payload 不包含 Prompt、raw provider output、密钥或未授权 D2-D4 内容。
 - GATE-WS 仍未通过；本节只代表 GATE-WS 第 13 项的本地候选实现。
+---
+
+## 35. Realtime R9 AI Agent Run Progress Bridge
+
+### 35.1 已实现能力
+
+| 能力 | 状态 | 证据 |
+| --- | --- | --- |
+| Agent Run lifecycle bridge | IMPLEMENTED / TESTED | `backend/internal/ai/progress/bridge.go` 包装 Runner 并发布 `queued -> running -> terminal`；Go 单测 PASS |
+| Status mapping | IMPLEMENTED / TESTED | succeeded -> completed、cancelled -> cancelled、failed/timeout/transport/validation -> failed；cancelled transport -> cancelled |
+| Best-effort fanout | IMPLEMENTED / TESTED | publisher 失败通过 handler 观测，成功 Agent Run 响应不被失败进度破坏 |
+| Authorization boundary | IMPLEMENTED / TESTED | job/viewer 必须为 ULID，viewer allowlist 必须非空且无重复；非法输入不执行 Runner |
+| Production compatibility | IMPLEMENTED | 编译期确认 `ai.Client` 与 `realtime.RedisFanout` 满足 bridge 接口 |
+
+### 35.2 边界
+
+- progress 仍是 viewer 定向、非权威临时展示，不进入 `game_events`，断线不保证
+  重放，不宣称 exactly-once。
+- 本轮没有新增业务 endpoint；AI DM / NPC / Script Generation / Generation Job
+  还没有实际调用 bridge，也没有 AI Playwright E2E。
+- 不发布 prompt、raw provider output、structured output、密钥或未授权 D2-D4
+  内容；token streaming 继续保持延迟。
+- 生产 Redis、多实例、负载、长跑、观测和真实业务调用链仍 `NOT VERIFIED`；
+  GATE-WS / GATE-AI 均未通过。

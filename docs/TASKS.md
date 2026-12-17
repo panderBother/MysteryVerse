@@ -884,6 +884,36 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     尚无 Playwright E2E；生产 Redis、多实例、负载、长跑和观测仍
     `NOT VERIFIED`；GATE-WS 仍未通过。
 
+- `REALTIME-R9`：Go AI Agent Run Progress Bridge。
+  - **状态**：`DONE`；仅覆盖 Go 侧 Agent Run 生命周期到已授权 `ai_progress`
+    fanout 的最小桥接，不接入业务 endpoint，不宣称 GATE-WS 或 GATE-AI 通过。
+  - **Decision**：Go 继续作为 AI 进度 publisher；viewer allowlist 必须由调用方
+    应用层授权后传入，`internal/ai/progress` 不从客户端输入推导权限。进度映射
+    为 `queued -> running -> terminal`，`succeeded -> completed`、
+    `cancelled -> cancelled`、`failed/timeout/transport/validation -> failed`。
+    progress 是 viewer 定向、非权威临时事件，不进入 `game_events`；Redis 失败
+    只通知 handler，不回滚或失败 Agent Run。不发布 prompt、raw provider output、
+    structured output、密钥或未授权 D2-D4 内容；token streaming 继续延迟。
+  - **实际变更**：`backend/internal/ai/progress/bridge.go`、
+    `backend/internal/ai/progress/bridge_test.go`、
+    `backend/internal/ai/README.md`、`docs/TASKS.md`、
+    `docs/PLAYABLE_MVP_STATUS.md`、`docs/architecture/gate-ws-checklist.md`。
+  - **实现语义**：`progress.Bridge` 包装 `ai.Client.Run` 兼容的 Runner；
+    编译期绑定 `ai.Client` 与 `realtime.RedisFanout`。每个授权 viewer 收到同
+    seq 的定向 progress；非法 job/viewer/idempotency 不执行 Runner。发布错误
+    通过 `WithPublishErrorHandler` 观测，但不会改变 AI 调用结果。
+  - **测试命令**：`go build ./...`、`go vet ./...`、
+    `go test ./internal/ai/... ./internal/realtime -count=1`、
+    `go test ./... -count=1`。
+  - **测试结果**：全部 PASS。Bridge 单测覆盖双 viewer 生命周期、Agent
+    cancelled/failed 映射、transport failure -> failed、publisher 失败不影响
+    成功响应、非法输入不执行 Runner 且不发布事件。
+  - **验收证据**：`backend/internal/ai/progress/bridge_test.go`；本轮未修改
+    API/OpenAPI、数据库、Contracts、前端或 Python。
+  - **剩余风险**：当前没有任何业务 handler 实际调用 progress bridge；AI Run /
+    Generation Job 创建、授权 viewer 列表、token streaming、Playwright AI E2E
+    仍 `NOT IMPLEMENTED`。生产 Redis、多实例、负载、长跑和 GATE-WS/GATE-AI
+    继续 `NOT VERIFIED`。
 可以先行：
 
 - P0-INF-001 及无 Proposed 语义的工程骨架。
