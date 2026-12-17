@@ -1952,7 +1952,7 @@ R5 前置已实现：GamePage 客户端在订阅成功后按 20 秒发送 `heart
 }
 ```
 
-仅当事件类型契约声明需要 ACK 时发送；ACK 不代表事件可修改或可删除。
+仅当事件类型契约声明需要 ACK 时发送；ACK 只是传输簿记，不代表事件可修改或可删除，也不代表 exactly-once。当前实现校验 `event_id` 为合法 ULID，连接内重复 ACK 幂等；心跳 `heartbeat.pong` 可返回 `message_ack_count` 观测值，服务端不因 ACK 修改权威状态。
 
 ### 8.4 服务端到客户端消息
 
