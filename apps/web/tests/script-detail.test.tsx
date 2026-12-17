@@ -18,6 +18,7 @@ const api = vi.hoisted(() => ({
   createRoom: vi.fn(),
   getPublicScriptDetail: vi.fn(),
   listPublicRooms: vi.fn(),
+  listPublishedScripts: vi.fn(),
 }));
 
 const http = vi.hoisted(() => ({
@@ -203,8 +204,10 @@ describe("ScriptDetailPage", () => {
     api.getPublicScriptDetail.mockReset();
     api.createRoom.mockReset();
     api.listPublicRooms.mockReset();
+    api.listPublishedScripts.mockReset();
     http.http.get.mockReset();
     api.getPublicScriptDetail.mockResolvedValue(scriptDetail);
+    api.listPublishedScripts.mockResolvedValue(catalog);
   });
 
   it("renders public metadata and previews", async () => {

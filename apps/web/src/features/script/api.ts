@@ -3,11 +3,21 @@ import type {
   CharacterID,
   CharacterRoleClass,
   GameType,
+  ScriptCatalogItem,
   ScriptID,
   ScriptVersionID,
   Timestamp,
   Ulid,
 } from "../../generated/contracts";
+
+export interface ScriptCatalogPage {
+  items: ScriptCatalogItem[];
+  next_cursor: string | null;
+}
+
+export function listPublishedScripts(): Promise<ScriptCatalogPage> {
+  return http.get<ScriptCatalogPage>("/scripts?game_type=script_murder&limit=20");
+}
 
 export interface PublicScript {
   script_id: ScriptID;

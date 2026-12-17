@@ -2,6 +2,7 @@ import { createBrowserRouter, RouterProvider } from "react-router-dom";
 
 import { AuthGate } from "../features/auth/AuthGate";
 import { AuthPage } from "../pages/auth/AuthPage";
+import { CreateRoomPage } from "../pages/rooms/CreateRoomPage";
 import { GamePage } from "../pages/game/GamePage";
 import { HistoryDetailPage } from "../pages/history/HistoryDetailPage";
 import { HistoryPage } from "../pages/history/HistoryPage";
@@ -30,6 +31,10 @@ const router = createBrowserRouter([
       {
         path: "/scripts/:scriptId",
         element: <ScriptDetailPage />,
+      },
+      {
+        path: "/rooms/create",
+        element: <CreateRoomPage />,
       },
       {
         path: "/rooms/:roomId",
