@@ -1,5 +1,6 @@
 import { issueRealtimeTicket, type RealtimeSocketFactory } from "./client";
 import { GameRealtimeSocket, type GameRealtimeCallbacks } from "./game_client";
+import type { AIStreamChunkPayload, RealtimeEnvelope } from "./protocol";
 import { EventSequencer } from "./sequencer";
 
 interface GameRealtimeSyncOptions {
@@ -8,9 +9,13 @@ interface GameRealtimeSyncOptions {
   getSequence: () => { seq: number; stateVersion: number };
   issueTicket?: typeof issueRealtimeTicket;
   socketFactory?: RealtimeSocketFactory;
+  aiRunID?: string;
+  getAISequence?: () => number;
   initialRetryDelayMs?: number;
   maximumRetryDelayMs?: number;
-  callbacks: GameRealtimeCallbacks;
+  callbacks: GameRealtimeCallbacks & {
+    onAIStream?: (envelope: RealtimeEnvelope, payload: AIStreamChunkPayload) => void;
+  };
 }
 
 /**
@@ -23,7 +28,10 @@ export class GameRealtimeSync {
   private readonly getSequence: () => { seq: number; stateVersion: number };
   private readonly issueTicket: typeof issueRealtimeTicket;
   private readonly socketFactory: RealtimeSocketFactory | undefined;
+  private readonly aiRunID: string | undefined;
+  private readonly getAISequence: (() => number) | undefined;
   private readonly callbacks: GameRealtimeCallbacks;
+  private readonly aiSequencer = new EventSequencer();
   private readonly initialRetryDelayMs: number;
   private readonly maximumRetryDelayMs: number;
   private readonly sequencer = new EventSequencer();
@@ -46,6 +54,8 @@ export class GameRealtimeSync {
     }
 
     this.gameID = options.gameID;
+    this.aiRunID = options.aiRunID;
+    this.getAISequence = options.getAISequence;
     this.roomID = options.roomID;
     this.getSequence = options.getSequence;
     this.issueTicket = options.issueTicket ?? issueRealtimeTicket;
@@ -83,6 +93,7 @@ export class GameRealtimeSync {
       const ticket = await this.issueTicket({
         room_id: this.roomID,
         game_id: this.gameID,
+        ...(this.aiRunID !== undefined ? { ai_run_id: this.aiRunID } : {}),
         last_game_seq: sequence.seq,
         protocol_version: "mvws.v1",
       });
@@ -96,12 +107,27 @@ export class GameRealtimeSync {
         gameID: this.gameID,
         lastGameSeq: sequence.seq,
         lastStateVersion: sequence.stateVersion,
+        ...(this.aiRunID !== undefined ? { aiRunID: this.aiRunID } : {}),
         ...(this.socketFactory ? { socketFactory: this.socketFactory } : {}),
         callbacks: {
           onSnapshot: (payload) => {
             this.resyncPending = false;
             this.sequencer.reset(payload.current_seq);
             this.callbacks.onSnapshot(payload);
+          },
+          onAIStream: (envelope, payload) => {
+            if (this.getAISequence === undefined) {
+              this.callbacks.onAIStream?.(envelope, payload);
+              return;
+            }
+            const result = this.aiSequencer.accept(envelope.seq, envelope.event_id);
+            if (result === "duplicate") {
+              return;
+            }
+            if (result === "accepted" || result === "gap") {
+              this.callbacks.onAIStream?.(envelope, payload);
+              this.client?.requestMessageAck(envelope.event_id);
+            }
           },
           onEvent: (envelope) => {
             const result = this.sequencer.accept(envelope.seq, envelope.event_id);

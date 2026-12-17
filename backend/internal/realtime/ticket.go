@@ -20,6 +20,8 @@ type TicketClaims struct {
 	UserID    string    `json:"user_id"`
 	RoomID    string    `json:"room_id"`
 	GameID    string    `json:"game_id,omitempty"`
+	AIJobID   string    `json:"ai_job_id,omitempty"`
+	AIRunID   string    `json:"ai_run_id,omitempty"`
 	IssuedAt  time.Time `json:"issued_at"`
 	ExpiresAt time.Time `json:"expires_at"`
 }
@@ -74,6 +76,12 @@ func (s *TicketStore) Issue(ctx context.Context, claims TicketClaims) (string, e
 	}
 	if claims.RoomID == "" || id.Validate(claims.RoomID) != nil {
 		return "", apperror.New("VALIDATION_ERROR", "Ticket room_id must be a valid ULID.", false, nil)
+	}
+	if claims.AIJobID != "" && id.Validate(claims.AIJobID) != nil {
+		return "", apperror.New("VALIDATION_ERROR", "Ticket ai_job_id must be a valid ULID.", false, nil)
+	}
+	if claims.AIRunID != "" && id.Validate(claims.AIRunID) != nil {
+		return "", apperror.New("VALIDATION_ERROR", "Ticket ai_run_id must be a valid ULID.", false, nil)
 	}
 	if claims.GameID != "" && id.Validate(claims.GameID) != nil {
 		return "", apperror.New("VALIDATION_ERROR", "Ticket game_id must be a valid ULID.", false, nil)

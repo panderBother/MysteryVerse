@@ -131,6 +131,22 @@ type messageAckPayload struct {
 	EventID string `json:"event_id"`
 }
 
+type aiProgressSubscribePayload struct {
+	AIJobID         string `json:"ai_job_id"`
+	ProtocolVersion string `json:"protocol_version"`
+}
+
+type aiStreamSubscribePayload struct {
+	GameID          string `json:"game_id"`
+	AIRunID         string `json:"ai_run_id"`
+	ProtocolVersion string `json:"protocol_version"`
+}
+
+type aiSnapshotPayload struct {
+	CurrentSeq int  `json:"current_seq"`
+	HasMore    bool `json:"has_more"`
+}
+
 type heartbeatPingPayload struct {
 	ClientTime string `json:"client_time,omitempty"`
 }
@@ -328,6 +344,51 @@ func (s *WebSocketServer) handleSubscribe(
 			}
 		}
 		return false, nil
+	case "ai_progress.subscribe":
+		var payload aiProgressSubscribePayload
+		if err := decodeSubscribePayload(input, &payload); err != nil {
+			return false, err
+		}
+		if err := validateAIProgressSubscribe(input, payload); err != nil {
+			return false, err
+		}
+		if claims.AIJobID == "" || payload.AIJobID != claims.AIJobID {
+			return false, apperror.New("FORBIDDEN_VIEW", "The AI job is not authorized for this ticket.", false, nil)
+		}
+		if err := s.writeAISnapshot(writer, connectionID, "ai_progress.snapshot", contracts.WebSocketStreamAiProgress, payload.AIJobID, nil); err != nil {
+			return false, err
+		}
+		state.Subscribe(contracts.WebSocketStreamAiProgress, payload.AIJobID)
+		if s.bridge != nil {
+			channel, _ := ViewerChannelFor(contracts.WebSocketStreamAiProgress, payload.AIJobID, claims.UserID)
+			if channel != "" {
+				_ = s.bridge.Subscribe(ctx, channel)
+			}
+		}
+		return false, nil
+	case "ai_stream.subscribe":
+		var payload aiStreamSubscribePayload
+		if err := decodeSubscribePayload(input, &payload); err != nil {
+			return false, err
+		}
+		if err := validateAIStreamSubscribe(input, payload); err != nil {
+			return false, err
+		}
+		if claims.AIRunID == "" || payload.AIRunID != claims.AIRunID || claims.GameID == "" || payload.GameID != claims.GameID {
+			return false, apperror.New("FORBIDDEN_VIEW", "The AI stream is not authorized for this ticket.", false, nil)
+		}
+		gameID := contracts.GameID(payload.GameID)
+		if err := s.writeAISnapshot(writer, connectionID, "ai_stream.snapshot", contracts.WebSocketStreamAiStream, payload.AIRunID, &gameID); err != nil {
+			return false, err
+		}
+		state.Subscribe(contracts.WebSocketStreamAiStream, payload.AIRunID)
+		if s.bridge != nil {
+			channel, _ := ViewerChannelFor(contracts.WebSocketStreamAiStream, payload.AIRunID, claims.UserID)
+			if channel != "" {
+				_ = s.bridge.Subscribe(ctx, channel)
+			}
+		}
+		return false, nil
 	case "heartbeat.ping":
 		var payload heartbeatPingPayload
 		if input.Payload != nil {
@@ -385,7 +446,7 @@ func (s *WebSocketServer) handleSubscribe(
 	default:
 		return true, apperror.New(
 			"PROTOCOL_UNSUPPORTED",
-			"Only room.subscribe, room_chat.subscribe, game.subscribe, resync.request, message.ack and heartbeat.ping are supported in R4B.",
+			"Only room, chat, game and AI subscriptions, resync, ack and heartbeat are supported.",
 			false,
 			nil,
 		)
@@ -565,6 +626,60 @@ func validateGameSubscribe(input subscribeMessage, payload gameSubscribePayload)
 	}
 	if payload.GameID == "" || id.Validate(payload.GameID) != nil {
 		return apperror.New("VALIDATION_ERROR", "game_id must be a valid ULID.", false, nil)
+	}
+	if payload.ProtocolVersion != ProtocolVersion {
+		return apperror.New("PROTOCOL_UNSUPPORTED", "The realtime protocol version is unsupported.", false, nil)
+	}
+	return nil
+}
+
+func (s *WebSocketServer) writeAISnapshot(
+	writer *connWriter,
+	connectionID string,
+	eventType string,
+	stream contracts.WebSocketStream,
+	streamID string,
+	gameID *contracts.GameID,
+) error {
+	envelope := contracts.WebSocketEnvelope{
+		EventID:       contracts.EventID(s.ids.New()),
+		EventType:     eventType,
+		Stream:        stream,
+		StreamID:      contracts.Ulid(streamID),
+		Seq:           0,
+		SchemaVersion: schemaVersion,
+		GameID:        gameID,
+		Timestamp:     contracts.Timestamp(s.now().UTC()),
+		Payload:       aiSnapshotPayload{CurrentSeq: 0, HasMore: false},
+	}
+	if err := validateEnvelope(envelope); err != nil {
+		return err
+	}
+	return writer.WriteJSON(envelope)
+}
+
+func validateAIProgressSubscribe(input subscribeMessage, payload aiProgressSubscribePayload) error {
+	if input.SchemaVersion != schemaVersion {
+		return apperror.New("PROTOCOL_UNSUPPORTED", "The AI progress subscription schema version is unsupported.", false, nil)
+	}
+	if payload.AIJobID == "" || id.Validate(payload.AIJobID) != nil {
+		return apperror.New("VALIDATION_ERROR", "ai_job_id must be a valid ULID.", false, nil)
+	}
+	if payload.ProtocolVersion != ProtocolVersion {
+		return apperror.New("PROTOCOL_UNSUPPORTED", "The realtime protocol version is unsupported.", false, nil)
+	}
+	return nil
+}
+
+func validateAIStreamSubscribe(input subscribeMessage, payload aiStreamSubscribePayload) error {
+	if input.SchemaVersion != schemaVersion {
+		return apperror.New("PROTOCOL_UNSUPPORTED", "The AI stream subscription schema version is unsupported.", false, nil)
+	}
+	if payload.GameID == "" || id.Validate(payload.GameID) != nil {
+		return apperror.New("VALIDATION_ERROR", "game_id must be a valid ULID.", false, nil)
+	}
+	if payload.AIRunID == "" || id.Validate(payload.AIRunID) != nil {
+		return apperror.New("VALIDATION_ERROR", "ai_run_id must be a valid ULID.", false, nil)
 	}
 	if payload.ProtocolVersion != ProtocolVersion {
 		return apperror.New("PROTOCOL_UNSUPPORTED", "The realtime protocol version is unsupported.", false, nil)

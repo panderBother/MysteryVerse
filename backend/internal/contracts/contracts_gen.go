@@ -24,6 +24,53 @@ type AIError struct {
 	RunID *RunID `json:"run_id,omitempty"`
 }
 
+// Non-authoritative generation job progress. Prompt text, raw provider output and
+// secrets are forbidden.
+type AIProgressEventPayload struct {
+	// Detail corresponds to the JSON schema field "detail".
+	Detail *string `json:"detail,omitempty"`
+
+	// Node corresponds to the JSON schema field "node".
+	Node *string `json:"node,omitempty"`
+
+	// ProgressPercent corresponds to the JSON schema field "progress_percent".
+	ProgressPercent int `json:"progress_percent"`
+
+	// Status corresponds to the JSON schema field "status".
+	Status AIProgressStatus `json:"status"`
+}
+
+type AIProgressStatus string
+
+const AIProgressStatusCancelled AIProgressStatus = "cancelled"
+const AIProgressStatusCompleted AIProgressStatus = "completed"
+const AIProgressStatusFailed AIProgressStatus = "failed"
+const AIProgressStatusQueued AIProgressStatus = "queued"
+const AIProgressStatusRunning AIProgressStatus = "running"
+
+// Temporary viewer-directed AI presentation chunk. It never mutates authoritative
+// game state and is not replayed after disconnect.
+type AIStreamChunkPayload struct {
+	// ChunkIndex corresponds to the JSON schema field "chunk_index".
+	ChunkIndex int `json:"chunk_index"`
+
+	// Done corresponds to the JSON schema field "done".
+	Done bool `json:"done"`
+
+	// FinishReason corresponds to the JSON schema field "finish_reason".
+	FinishReason *AIStreamChunkPayloadFinishReason `json:"finish_reason,omitempty"`
+
+	// Text corresponds to the JSON schema field "text".
+	Text *string `json:"text,omitempty"`
+}
+
+type AIStreamChunkPayloadFinishReason string
+
+const AIStreamChunkPayloadFinishReasonCancelled AIStreamChunkPayloadFinishReason = "cancelled"
+const AIStreamChunkPayloadFinishReasonError AIStreamChunkPayloadFinishReason = "error"
+const AIStreamChunkPayloadFinishReasonLength AIStreamChunkPayloadFinishReason = "length"
+const AIStreamChunkPayloadFinishReasonStop AIStreamChunkPayloadFinishReason = "stop"
+
 type ActorType string
 
 const ActorTypeAiPlayer ActorType = "ai_player"

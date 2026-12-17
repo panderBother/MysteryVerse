@@ -99,6 +99,14 @@
     {
       "file": "game-control-request.json",
       "definition": "GameControlRequest"
+    },
+    {
+      "file": "ws-ai-progress-envelope.json",
+      "definition": "WebSocketEnvelope"
+    },
+    {
+      "file": "ws-ai-stream-envelope.json",
+      "definition": "WebSocketEnvelope"
     }
   ]
 }

@@ -4,11 +4,12 @@ import type { GameProjection } from "../features/game/api";
 export const REALTIME_PROTOCOL_VERSION = "mvws.v1";
 export const TICKET_SUBPROTOCOL_PREFIX = "mvws.ticket.";
 
-export type RealtimeStream = "system" | "room" | "room_chat" | "game";
+export type RealtimeStream = "system" | "room" | "room_chat" | "game" | "ai_progress" | "ai_stream";
 
 export interface RealtimeTicketRequest {
   room_id: string;
   game_id?: string;
+  ai_run_id?: string;
   last_room_seq?: number;
   last_game_seq?: number;
   protocol_version: typeof REALTIME_PROTOCOL_VERSION;
@@ -93,6 +94,28 @@ export interface RealtimeSubscriptionRequest {
     last_chat_seq?: number;
     protocol_version: typeof REALTIME_PROTOCOL_VERSION;
   };
+}
+
+export interface AIStreamSubscriptionRequest {
+  event_type: "ai_stream.subscribe";
+  schema_version: 1;
+  payload: {
+    game_id: string;
+    ai_run_id: string;
+    protocol_version: typeof REALTIME_PROTOCOL_VERSION;
+  };
+}
+
+export interface AIStreamSnapshotPayload {
+  current_seq: number;
+  has_more: boolean;
+}
+
+export interface AIStreamChunkPayload {
+  chunk_index: number;
+  text?: string;
+  done: boolean;
+  finish_reason?: "stop" | "length" | "error" | "cancelled";
 }
 
 export interface GameSubscriptionRequest {

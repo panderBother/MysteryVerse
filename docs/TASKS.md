@@ -835,6 +835,55 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
   - **验收证据**：`TestHTTPGameStartAndProjection` 本地真实 MySQL PASS；Contracts check / SQLC check PASS；Web build PASS。
   - **剩余风险**：`npx playwright test --reporter=line` 当前环境为 15 passed（真实 Chromium、API/双 Runtime/MySQL/Vite）；邀请过期用例使用受限本机 MySQL CLI 辅助构造过期时间，不改变业务断言。`/rooms/create` 命中导航按钮的问题已通过 article 作用域修正。生产大快照性能、多实例与 GATE-WS 继续为 NOT VERIFIED。
 
+- `REALTIME-R8`：AI Progress / Stream 授权映射。
+  - **状态**：`DONE`；仅覆盖 GATE-WS 第 13 项本地实现与验证，不宣称 GATE-WS 通过。
+  - **Decision**：AI progress/stream 是 viewer 定向、非权威临时展示流；`ai_progress`
+    以 `ai_job_id` 为 stream，`ai_stream` 以 `ai_run_id` 为 stream 且必须携带
+    `game_id`。Ticket 只能绑定一种 AI 授权，签发时由 Go 重新校验 user、room、
+    job/run/game；Redis 只做提交后 best-effort 投递，Web 按 `event_id` 去重并
+    按 `chunk_index` 本地缓冲，缺口不触发权威 game snapshot resync。不进入
+    `game_events`，断线不保证重放，不宣称 exactly-once；不修改 DQ / ADR。
+  - **实际变更**：`packages/contracts/json-schema/mysteryverse.schema.json`、
+    `packages/contracts/examples/ws-ai-progress-envelope.json`、
+    `packages/contracts/examples/ws-ai-stream-envelope.json`、examples manifest、
+    schema registry/fingerprint 与三端生成类型；`backend/internal/realtime/ticket.go`、
+    `ticket_service.go`、`fanout.go`、`registry.go`、`websocket.go` 与
+    `ai_subscription_test.go`；`apps/web/src/realtime/protocol.ts`、`game_client.ts`、
+    `game_sync.ts` 与新增 `ai_stream.ts`、`ai_stream.test.ts`；
+    `docs/API_DESIGN.md`、`docs/PLAYABLE_MVP_STATUS.md`、
+    `docs/architecture/gate-ws-checklist.md`。
+  - **实现语义**：
+    1. Ticket 请求可携带 `ai_job_id` 或 `game_id + ai_run_id`，两者互斥；
+       缺少 authorizer 或授权失败不得签发。
+    2. Redis fanout 提供 `PublishAIProgressForViewer` /
+       `PublishAIStreamChunkForViewer`；payload 先做 schema 校验，最终 stream
+       chunk 必须携带 finish reason。
+    3. Registry 按 ticket claims 校验 AI stream viewer、job/run 和 game；
+       其他 viewer 的私有 AI chunk 不投递。
+    4. WebSocket 新增 AI subscription 与 ephemeral snapshot；订阅 ID 必须匹配
+       ticket claims。
+    5. Web reducer 去重旧事件、缓冲 AI gap、连续 flush；AI 断流不请求权威
+       game snapshot，也不把临时片段写入 game projection。
+  - **测试命令**：`scripts/contracts.ps1 check`；`go build ./...`、
+    `go vet ./...`、`go test ./... -count=1`；Web format:check / lint /
+    typecheck / Vitest / build；`scripts/database.ps1 check`；
+    `uv run ruff check .`、`uv run mypy src`（Python 生成物受影响时的检查）；
+    `npx playwright test --reporter=line`（携带 `MYSQL_TEST_DSN` /
+    `MYSQL_CLI` 做回归）。
+  - **测试结果**：以上命令 PASS。Contracts validation 158 definitions、
+    Python contract tests 11 passed、Web contracts 30 passed；全仓 Go
+    build/vet/test PASS；Web 15 files / 92 tests PASS；SQLC generated code
+    current。`AIStreamReducer` 覆盖顺序、重复、乱序缓冲、跨 game 拒绝、
+    malformed payload、done 和 gap 缓冲。Python src mypy PASS；全仓 mypy 存在
+    与本任务无关的 tests 基线告警。带真实 MySQL CLI 环境的 Playwright
+    回归为 15 passed / 0 failed。
+  - **验收证据**：Go `TestWebSocketAISubscriptionAndViewerPush` 验证本 viewer
+    收到 chunk、其他 viewer 不收到；Go AI ticket/progress/fanout 测试 PASS；
+    Web `ai_stream.test.ts` PASS；contracts fixtures validation PASS。
+  - **剩余风险**：真实 AI 生成 / AI DM / NPC 业务 publisher 未接入；AI 订阅
+    尚无 Playwright E2E；生产 Redis、多实例、负载、长跑和观测仍
+    `NOT VERIFIED`；GATE-WS 仍未通过。
+
 可以先行：
 
 - P0-INF-001 及无 Proposed 语义的工程骨架。

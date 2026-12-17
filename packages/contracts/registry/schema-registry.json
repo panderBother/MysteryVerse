@@ -40,7 +40,7 @@
     "memory_freeze": "blocked_by_ADR-001",
     "websocket_freeze": "unblocked_by_ADR-002"
   },
-  "definitions_count": 155,
+  "definitions_count": 158,
   "schemas": [
     {
       "schema_id": "mv.runtime.a-i-error",
@@ -58,6 +58,81 @@
       "deprecated_at": null,
       "sunset_at": null,
       "definition_sha256": "561ea74aa79e981c7ecc8815fc736c0cab7b10b33c4af8bc0c57501ac95acdf3",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "experimental",
+          "compatibility": "none",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.experimental.a-i-progress-event-payload",
+      "name": "AIProgressEventPayload",
+      "definition": "#/$defs/AIProgressEventPayload",
+      "version": "1.0.0",
+      "schema_type": "experimental",
+      "status": "experimental",
+      "decision_status": "pending",
+      "compatibility": "none",
+      "active": false,
+      "active_version": null,
+      "owner": "go-game",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "4b3f333f6b450489755452556c16a8e9b21bb961cd0c759b40622c9167691ca4",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "experimental",
+          "compatibility": "none",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.public.a-i-progress-status",
+      "name": "AIProgressStatus",
+      "definition": "#/$defs/AIProgressStatus",
+      "version": "1.0.0",
+      "schema_type": "public",
+      "status": "active",
+      "decision_status": "accepted",
+      "compatibility": "backward",
+      "active": true,
+      "active_version": "1.0.0",
+      "owner": "contracts",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "3d5ad8c979ccde649b8ada3b2c5dc3d6edc26a801f3f0ad2948ea824ed24db79",
+      "version_history": [
+        {
+          "version": "1.0.0",
+          "status": "active",
+          "compatibility": "backward",
+          "created_at": "2026-11-25T00:00:00Z"
+        }
+      ]
+    },
+    {
+      "schema_id": "mv.experimental.a-i-stream-chunk-payload",
+      "name": "AIStreamChunkPayload",
+      "definition": "#/$defs/AIStreamChunkPayload",
+      "version": "1.0.0",
+      "schema_type": "experimental",
+      "status": "experimental",
+      "decision_status": "pending",
+      "compatibility": "none",
+      "active": false,
+      "active_version": null,
+      "owner": "contracts",
+      "created_at": "2026-11-25T00:00:00Z",
+      "deprecated_at": null,
+      "sunset_at": null,
+      "definition_sha256": "e91aa9b82e99bf438816f268225b15daee9656486a5166a18e1ee0538248d711",
       "version_history": [
         {
           "version": "1.0.0",

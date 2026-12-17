@@ -619,6 +619,81 @@
         "event_id"
       ]
     },
+    "AIProgressStatus": {
+      "title": "AIProgressStatus",
+      "type": "string",
+      "enum": [
+        "queued",
+        "running",
+        "completed",
+        "failed",
+        "cancelled"
+      ],
+      "x-contract-status": "accepted",
+      "x-decision": "ADR-002"
+    },
+    "AIProgressEventPayload": {
+      "title": "AIProgressEventPayload",
+      "description": "Non-authoritative generation job progress. Prompt text, raw provider output and secrets are forbidden.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "$ref": "#/$defs/AIProgressStatus"
+        },
+        "progress_percent": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100
+        },
+        "node": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        }
+      },
+      "required": [
+        "status",
+        "progress_percent"
+      ]
+    },
+    "AIStreamChunkPayload": {
+      "title": "AIStreamChunkPayload",
+      "description": "Temporary viewer-directed AI presentation chunk. It never mutates authoritative game state and is not replayed after disconnect.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "chunk_index": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "finish_reason": {
+          "type": "string",
+          "enum": [
+            "stop",
+            "length",
+            "error",
+            "cancelled"
+          ]
+        }
+      },
+      "required": [
+        "chunk_index",
+        "done"
+      ]
+    },
     "GameEvent": {
       "title": "GameEvent",
       "type": "object",

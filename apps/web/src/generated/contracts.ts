@@ -288,6 +288,11 @@ export type WebSocketStream =
   "system" | "room" | "room_chat" | "game" | "ai_progress" | "ai_stream";
 /**
  * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "AIProgressStatus".
+ */
+export type AIProgressStatus = "queued" | "running" | "completed" | "failed" | "cancelled";
+/**
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
  * via the `definition` "ActorType".
  */
 export type ActorType = "dm" | "npc" | "ai_player" | "player_context" | "generator" | "reviewer";
@@ -467,6 +472,30 @@ export interface WebSocketEnvelope {
  */
 export interface WebSocketMessageAckPayload {
   event_id: EventID;
+}
+/**
+ * Non-authoritative generation job progress. Prompt text, raw provider output and secrets are forbidden.
+ *
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "AIProgressEventPayload".
+ */
+export interface AIProgressEventPayload {
+  status: AIProgressStatus;
+  progress_percent: number;
+  node?: string;
+  detail?: string;
+}
+/**
+ * Temporary viewer-directed AI presentation chunk. It never mutates authoritative game state and is not replayed after disconnect.
+ *
+ * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema
+ * via the `definition` "AIStreamChunkPayload".
+ */
+export interface AIStreamChunkPayload {
+  chunk_index: number;
+  text?: string;
+  done: boolean;
+  finish_reason?: "stop" | "length" | "error" | "cancelled";
 }
 /**
  * This interface was referenced by `MysteryVerseContracts`'s JSON-Schema

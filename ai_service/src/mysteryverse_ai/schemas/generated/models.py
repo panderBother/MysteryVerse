@@ -419,6 +419,41 @@ class WebSocketMessageAckPayload(BaseModel):
     event_id: EventID
 
 
+class AIProgressStatus(StrEnum):
+    queued = "queued"
+    running = "running"
+    completed = "completed"
+    failed = "failed"
+    cancelled = "cancelled"
+
+
+class AIProgressEventPayload(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    status: AIProgressStatus
+    progress_percent: Annotated[int, Field(ge=0, le=100)]
+    node: Annotated[str | None, Field(max_length=128, min_length=1)] = None
+    detail: Annotated[str | None, Field(max_length=512, min_length=1)] = None
+
+
+class FinishReason(StrEnum):
+    stop = "stop"
+    length = "length"
+    error = "error"
+    cancelled = "cancelled"
+
+
+class AIStreamChunkPayload(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid",
+    )
+    chunk_index: Annotated[int, Field(ge=0)]
+    text: Annotated[str | None, Field(max_length=4096)] = None
+    done: bool
+    finish_reason: FinishReason | None = None
+
+
 class GameEvent(BaseModel):
     model_config = ConfigDict(
         extra="forbid",

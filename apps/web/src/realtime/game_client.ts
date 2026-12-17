@@ -4,6 +4,9 @@ import {
   type GameEventView,
   type GameSnapshotPayload,
   type GameSubscriptionRequest,
+  type AIStreamChunkPayload,
+  type AIStreamSnapshotPayload,
+  type AIStreamSubscriptionRequest,
   type GameResyncRequestPayload,
   type HeartbeatRequest,
   type RealtimeEnvelope,
@@ -17,6 +20,7 @@ export type { RealtimeSocketFactory, RealtimeStatus };
 export interface GameRealtimeCallbacks {
   onSnapshot: (payload: GameSnapshotPayload) => void;
   onEvent: (envelope: RealtimeEnvelope) => void;
+  onAIStream?: (envelope: RealtimeEnvelope, payload: AIStreamChunkPayload) => void;
   onResync: (reason: string) => void;
   onProtocolError: (message: string) => void;
   onStatus: (status: RealtimeStatus) => void;
@@ -29,6 +33,7 @@ export interface GameRealtimeSocketOptions {
   gameID: string;
   lastGameSeq: number;
   lastStateVersion: number;
+  aiRunID?: string;
   callbacks: GameRealtimeCallbacks;
   socketFactory?: RealtimeSocketFactory;
   /** Optional override for deterministic tests. Defaults to 20 seconds. */
@@ -79,11 +84,13 @@ export class GameRealtimeSocket {
   private readonly gameID: string;
   private readonly lastGameSeq: number;
   private readonly lastStateVersion: number;
+  private readonly aiRunID: string | undefined;
   private readonly heartbeatIntervalMs: number | undefined;
   private readonly ticket: string;
   private readonly wsURL: string;
   private readonly socket: RealtimeSocketLike;
-  private subscribed = false;
+  private gameSubscribed = false;
+  private aiSubscribed = false;
   private closed = false;
   private heartbeatTimer: number | undefined;
 
@@ -92,6 +99,7 @@ export class GameRealtimeSocket {
     this.gameID = options.gameID;
     this.lastGameSeq = options.lastGameSeq;
     this.lastStateVersion = options.lastStateVersion;
+    this.aiRunID = options.aiRunID;
     this.heartbeatIntervalMs = options.heartbeatIntervalMs;
     this.ticket = options.ticket;
     this.wsURL = options.wsURL;
@@ -140,7 +148,7 @@ export class GameRealtimeSocket {
   }
 
   requestMessageAck(eventID: string): boolean {
-    if (this.closed || !this.subscribed) {
+    if (this.closed || !this.isSubscribed()) {
       return false;
     }
     const request: MessageAckRequest = {
@@ -157,7 +165,7 @@ export class GameRealtimeSocket {
   }
 
   requestResync(payload: GameResyncRequestPayload): boolean {
-    if (this.closed || !this.subscribed) {
+    if (this.closed || !this.isSubscribed()) {
       return false;
     }
     const request: ResyncRequest = {
@@ -203,16 +211,21 @@ export class GameRealtimeSocket {
     }
 
     if (parsed.stream === "system" && parsed.event_type === "server.ready") {
-      if (!this.subscribed) {
-        this.subscribed = true;
+      if (!this.isSubscribed()) {
+        this.gameSubscribed = true;
         this.subscribe();
         this.callbacks.onStatus("open");
       }
       return;
     }
 
-    if (!this.subscribed) {
+    if (!this.isSubscribed()) {
       this.callbacks.onProtocolError("Received game realtime data before server.ready.");
+      return;
+    }
+
+    if (parsed.stream === "ai_stream") {
+      this.handleAIStream(parsed);
       return;
     }
 
@@ -253,6 +266,52 @@ export class GameRealtimeSocket {
     this.callbacks.onProtocolError("Game realtime envelope is not supported.");
   }
 
+  private handleAIStream(envelope: RealtimeEnvelope): void {
+    if (envelope.stream_id !== this.aiRunID || envelope.game_id !== this.gameID) {
+      this.callbacks.onProtocolError("AI stream identity does not match the ticket.");
+      return;
+    }
+    if (envelope.event_type === "ai_stream.snapshot") {
+      const payload = envelope.payload as AIStreamSnapshotPayload | null;
+      if (
+        !payload ||
+        typeof payload.current_seq !== "number" ||
+        typeof payload.has_more !== "boolean"
+      ) {
+        this.callbacks.onProtocolError("AI stream snapshot payload is invalid.");
+        return;
+      }
+      this.aiSubscribed = true;
+      this.notifyOpen();
+      return;
+    }
+    if (envelope.event_type === "ai.stream.chunk") {
+      const payload = envelope.payload as AIStreamChunkPayload | null;
+      if (
+        !payload ||
+        typeof payload.chunk_index !== "number" ||
+        typeof payload.done !== "boolean"
+      ) {
+        this.callbacks.onProtocolError("AI stream chunk payload is invalid.");
+        return;
+      }
+      this.callbacks.onAIStream?.(envelope, payload);
+      return;
+    }
+    this.callbacks.onProtocolError("AI stream envelope is not supported.");
+  }
+
+  private notifyOpen(): void {
+    if (!this.gameSubscribed || (this.aiRunID !== undefined && !this.aiSubscribed)) {
+      return;
+    }
+    this.callbacks.onStatus("open");
+  }
+
+  private isSubscribed(): boolean {
+    return this.gameSubscribed && (this.aiRunID === undefined || this.aiSubscribed);
+  }
+
   private subscribe(): void {
     const request: GameSubscriptionRequest = {
       event_type: "game.subscribe",
@@ -265,6 +324,19 @@ export class GameRealtimeSocket {
       },
     };
     this.socket.send(JSON.stringify(request));
+
+    if (this.aiRunID !== undefined) {
+      const aiRequest: AIStreamSubscriptionRequest = {
+        event_type: "ai_stream.subscribe",
+        schema_version: 1,
+        payload: {
+          game_id: this.gameID,
+          ai_run_id: this.aiRunID,
+          protocol_version: REALTIME_PROTOCOL_VERSION,
+        },
+      };
+      this.socket.send(JSON.stringify(aiRequest));
+    }
     this.scheduleHeartbeat();
   }
 
@@ -272,7 +344,7 @@ export class GameRealtimeSocket {
     this.clearHeartbeat();
     const intervalMs = this.heartbeatIntervalMs ?? 20_000;
     this.heartbeatTimer = window.setInterval(() => {
-      if (this.closed || !this.subscribed) {
+      if (this.closed || !this.isSubscribed()) {
         return;
       }
       const request: HeartbeatRequest = {

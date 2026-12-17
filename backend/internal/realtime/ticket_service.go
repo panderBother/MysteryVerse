@@ -13,11 +13,17 @@ import (
 
 const ProtocolVersion = "mvws.v1"
 
+type AIStreamAuthorizer interface {
+	AuthorizeAIJob(ctx context.Context, userID, roomID, jobID string) error
+	AuthorizeAIStream(ctx context.Context, userID, roomID, gameID, runID string) error
+}
+
 type RoomTicketSource interface {
 	Projection(ctx context.Context, actorUserID string, roomID string) (room.Projection, error)
 }
 
 type TicketService struct {
+	ai        AIStreamAuthorizer
 	rooms     RoomTicketSource
 	games     GameSource
 	gameRooms GameRoomSource
@@ -32,6 +38,8 @@ type TicketService struct {
 type TicketIssueInput struct {
 	RoomID          string `json:"room_id"`
 	GameID          string `json:"game_id,omitempty"`
+	AIJobID         string `json:"ai_job_id,omitempty"`
+	AIRunID         string `json:"ai_run_id,omitempty"`
 	LastRoomSeq     uint64 `json:"last_room_seq"`
 	LastGameSeq     uint64 `json:"last_game_seq"`
 	ProtocolVersion string `json:"protocol_version"`
@@ -65,6 +73,15 @@ func NewTicketService(
 	}
 }
 
+// WithAIAuthorizer wires the trusted source that proves a user owns an AI
+// generation job or is an authorized viewer of a game AI run.
+func (s *TicketService) WithAIAuthorizer(authorizer AIStreamAuthorizer) *TicketService {
+	if s != nil {
+		s.ai = authorizer
+	}
+	return s
+}
+
 func (s *TicketService) Issue(ctx context.Context, userID string, input TicketIssueInput) (TicketIssueResult, error) {
 	if s == nil || s.rooms == nil || s.games == nil || s.gameRooms == nil || s.store == nil {
 		return TicketIssueResult{}, dependencyError("Realtime ticket service is unavailable.")
@@ -77,6 +94,15 @@ func (s *TicketService) Issue(ctx context.Context, userID string, input TicketIs
 	}
 	if input.GameID != "" && id.Validate(input.GameID) != nil {
 		return TicketIssueResult{}, apperror.New("VALIDATION_ERROR", "game_id must be a valid ULID.", false, nil)
+	}
+	if input.AIJobID != "" && id.Validate(input.AIJobID) != nil {
+		return TicketIssueResult{}, apperror.New("VALIDATION_ERROR", "ai_job_id must be a valid ULID.", false, nil)
+	}
+	if input.AIRunID != "" && id.Validate(input.AIRunID) != nil {
+		return TicketIssueResult{}, apperror.New("VALIDATION_ERROR", "ai_run_id must be a valid ULID.", false, nil)
+	}
+	if input.AIJobID != "" && (input.AIRunID != "" || input.GameID != "") {
+		return TicketIssueResult{}, apperror.New("VALIDATION_ERROR", "AI progress tickets cannot include a game or stream run.", false, nil)
 	}
 	if err := s.allowTicket(ctx, userID); err != nil {
 		return TicketIssueResult{}, err
@@ -117,6 +143,27 @@ func (s *TicketService) Issue(ctx context.Context, userID string, input TicketIs
 			return TicketIssueResult{}, apperror.New("GAME_NOT_FOUND", "The game does not exist.", false, nil)
 		}
 		claims.GameID = input.GameID
+	}
+	if input.AIJobID != "" {
+		if s.ai == nil {
+			return TicketIssueResult{}, apperror.New("DEPENDENCY_ERROR", "AI authorization is unavailable.", true, nil)
+		}
+		if err := s.ai.AuthorizeAIJob(ctx, userID, input.RoomID, input.AIJobID); err != nil {
+			return TicketIssueResult{}, err
+		}
+		claims.AIJobID = input.AIJobID
+	}
+	if input.AIRunID != "" {
+		if input.GameID == "" {
+			return TicketIssueResult{}, apperror.New("VALIDATION_ERROR", "ai_run_id requires game_id.", false, nil)
+		}
+		if s.ai == nil {
+			return TicketIssueResult{}, apperror.New("DEPENDENCY_ERROR", "AI authorization is unavailable.", true, nil)
+		}
+		if err := s.ai.AuthorizeAIStream(ctx, userID, input.RoomID, input.GameID, input.AIRunID); err != nil {
+			return TicketIssueResult{}, err
+		}
+		claims.AIRunID = input.AIRunID
 	}
 	claims.ExpiresAt = claims.IssuedAt.Add(s.store.ttl)
 

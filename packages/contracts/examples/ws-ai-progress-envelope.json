@@ -1,0 +1,14 @@
+{
+  "event_id": "01J9Z3K4M7Q2R8T5V6W1X70000",
+  "event_type": "ai.progress",
+  "stream": "ai_progress",
+  "stream_id": "01J9Z3K4M7Q2R8T5V6W1X80000",
+  "seq": 2,
+  "schema_version": 1,
+  "timestamp": "2026-12-17T10:00:00Z",
+  "payload": {
+    "status": "running",
+    "progress_percent": 40,
+    "node": "structure_validate"
+  }
+}

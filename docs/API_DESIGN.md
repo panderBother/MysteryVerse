@@ -2258,13 +2258,51 @@ R5 前置已实现：GamePage 客户端在订阅成功后按 20 秒发送 `heart
 
 ### 8.10 AI 流与进度
 
-- AI DM/NPC 文本流使用 `ai_stream`，不推进 `game_events.seq`。
-- 流式片段在最终安全检查和 Go 接受前不得作为正式角色秘密或游戏事实。
-- 任务生成进度使用 `ai_progress`，以 `generation_job_id` 和 stage 为作用域。
-- AI 流失败不撤销已提交游戏状态；最终消息以 `npc.dialogue_generated` 或 `game.message_received` 作为正式事件。
-- AI 进度事件可丢弃、可重放，不改变 `agent_runs` 状态。
-- 降级时发送 `ai.run.degraded`，用户可见提示不得含内部模型/供应商错误。
+AI 流是非权威、viewer 定向的临时展示通道。Ticket 可选择绑定 `ai_job_id` 或
+`game_id + ai_run_id`；两种绑定互斥，签发时由 Go 重新校验用户、房间、游戏/run
+授权。
 
+`ai_progress.subscribe`：
+
+```json
+{
+  "event_type": "ai_progress.subscribe",
+  "schema_version": 1,
+  "payload": {
+    "ai_job_id": "01J9Z3K4M7Q2R8T5V6W1X80000",
+    "protocol_version": "mvws.v1"
+  }
+}
+```
+
+`ai_stream.subscribe`：
+
+```json
+{
+  "event_type": "ai_stream.subscribe",
+  "schema_version": 1,
+  "payload": {
+    "game_id": "01J9Z3K4M7Q2R8T5V6W1X20000",
+    "ai_run_id": "01J9Z3K4M7Q2R8T5V6W1X80000",
+    "protocol_version": "mvws.v1"
+  }
+}
+```
+
+- 订阅成功先返回 `ai_progress.snapshot` 或 `ai_stream.snapshot`。
+- `ai_progress.stream_id = ai_job_id`，payload 为 `AIProgressEventPayload`。
+- `ai_stream.stream_id = ai_run_id`，envelope 必须带 `game_id`，payload 为
+  `AIStreamChunkPayload`。
+- 服务端只向 ticket 绑定的同一 user、job/run 和 game 推送；其他 viewer 的
+  私有片段不得串扰。
+- 相同 `event_id` 只应用一次；`ai_stream` 按 `chunk_index` 连续展示，缺口只
+  本地缓冲，不触发权威 game snapshot resync。
+- AI 断线不保证重放；重连后可重新订阅或通过 REST 获取当前完成结果。
+- AI DM/NPC 文本流不推进 `game_events.seq`。
+- 流式片段在最终安全检查和 Go 接受前不得作为正式角色秘密或游戏事实。
+- 任务生成进度以 `generation_job_id` 和 stage 为作用域；失败不撤销已提交游戏状态。
+- 最终消息以 `npc.dialogue_generated` 或 `game.message_received` 作为正式事件。
+- AI payload 禁止 Prompt、raw provider output、密钥或未授权 D2-D4 内容。
 ### 8.11 背压和连接限制
 
 - 每连接消息队列、帧大小和发送速率有上限。

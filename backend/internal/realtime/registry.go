@@ -149,7 +149,7 @@ func (r *ConnectionRegistry) Enqueue(
 	defer r.mu.RUnlock()
 	delivered := 0
 	for _, state := range r.cons {
-		if !state.matches(stream, streamID, viewerUserID) {
+		if !state.matchesEnvelope(stream, streamID, viewerUserID, envelope) {
 			continue
 		}
 		if state.enqueue(envelope) {
@@ -220,6 +220,31 @@ func (c *connectionState) matches(
 			c.subscribedStream(stream) == streamID
 	default:
 		return false
+	}
+}
+
+func (c *connectionState) matchesEnvelope(
+	stream contracts.WebSocketStream,
+	streamID string,
+	viewerUserID string,
+	envelope contracts.WebSocketEnvelope,
+) bool {
+	switch stream {
+	case contracts.WebSocketStreamAiProgress:
+		return c.claims.AIJobID != "" &&
+			c.claims.AIJobID == streamID &&
+			(viewerUserID == "" || viewerUserID == c.claims.UserID) &&
+			c.subscribedStream(stream) == streamID
+	case contracts.WebSocketStreamAiStream:
+		return c.claims.AIRunID != "" &&
+			c.claims.AIRunID == streamID &&
+			c.claims.GameID != "" &&
+			envelope.GameID != nil &&
+			string(*envelope.GameID) == c.claims.GameID &&
+			viewerUserID == c.claims.UserID &&
+			c.subscribedStream(stream) == streamID
+	default:
+		return c.matches(stream, streamID, viewerUserID)
 	}
 }
 

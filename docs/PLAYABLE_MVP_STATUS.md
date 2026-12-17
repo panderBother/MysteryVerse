@@ -9,7 +9,7 @@
 > 心跳/背压、授权连接注册表、Redis push bridge、Room Runtime 与
 > StartCoordinator direct room event fanout；RoomPage room/room_chat 与
 > GamePage game Web reducer 已接入，真实 MySQL/Redis/API/GamePage 重连 E2E
-> 已验证；R5 已完成本地双实例、Session 撤销、人为 seq gap 与权限补偿 E2E；R7 已提供 Game 大快照优先 HTTP 路径。GATE-WS 未通过；生产多实例仍 NOT VERIFIED。
+> 已验证；R5 已完成本地双实例、Session 撤销、人为 seq gap 与权限补偿 E2E；R7 已提供 Game 大快照优先 HTTP 路径；R8 已提供 AI progress/stream 的授权 ticket、viewer 级 publisher、WS 订阅/snapshot 和 Web reducer 本地候选。GATE-WS 未通过；生产多实例和真实 AI 业务 publisher 接入仍 NOT VERIFIED。
 
 ## 1. 状态定义
 
@@ -448,3 +448,27 @@ R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链�
   REST / 快照刷新，不新增第二状态管理。
 - 本轮未修改 Contracts Schema、数据库迁移、DQ 或 ADR 语义。
 - GATE-WS 仍未通过；生产 Redis / 多实例和长时稳定性仍 `NOT VERIFIED`。
+
+---
+
+## 34. Realtime R8 AI Progress / Stream
+
+### 34.1 已实现能力
+
+| 能力 | 状态 | 证据 |
+| --- | --- | --- |
+| Contracts / fixtures | IMPLEMENTED / TESTED | `AIProgressEventPayload`、`AIStreamChunkPayload`、两个 WS envelope fixture 与三端生成类型；contracts check PASS |
+| Authorized tickets | IMPLEMENTED / TESTED | ticket 可绑定 `ai_job_id` 或 `game_id + ai_run_id`，签发时调用 `AIStreamAuthorizer`；Go 测试覆盖授权与拒绝 |
+| Viewer-scoped fanout | IMPLEMENTED / TESTED | Redis publisher 按 user + job/run/game 定向推送；registry 校验 viewer、job/run 和 game 绑定 |
+| WS subscription / snapshot | IMPLEMENTED / TESTED | `ai_progress.subscribe`、`ai_stream.subscribe` 返回 ephemeral snapshot；Go 测试验证推送和其他 viewer 隔离 |
+| Web AI reducer | IMPLEMENTED / TESTED | `AIStreamReducer` 按 `event_id` 去重、按 `chunk_index` 缓冲乱序、标记 done，不触发权威 game resync；Vitest PASS |
+| Game sync integration | IMPLEMENTED / TESTED | `GameRealtimeSync` 可携带 `ai_run_id` 并转发 AI chunk；Web typecheck/Vitest/build PASS |
+
+### 34.2 边界
+
+- AI payload 是非权威临时展示；不进入 `game_events`，不修改 Game Runtime 状态，
+  断线不保证重放，不宣称 exactly-once。
+- Ticket 授权接口是本地测试 boundary；真实 AI 生成/DM/NPC 业务 publisher 尚未
+  接入，生产 Redis、多实例、负载和长跑仍 `NOT VERIFIED`。
+- AI payload 不包含 Prompt、raw provider output、密钥或未授权 D2-D4 内容。
+- GATE-WS 仍未通过；本节只代表 GATE-WS 第 13 项的本地候选实现。

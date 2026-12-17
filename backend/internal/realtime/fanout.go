@@ -68,6 +68,124 @@ func (f *RedisFanout) PublishEnvelope(
 	}, nil
 }
 
+// PublishAIProgressForViewer sends non-authoritative generation progress to
+// one viewer-directed channel. seq is owned by the AI job producer; this
+// adapter never creates authoritative state or guarantees replay.
+func (f *RedisFanout) PublishAIProgressForViewer(
+	ctx context.Context,
+	viewerUserID string,
+	jobID string,
+	seq uint64,
+	payload contracts.AIProgressEventPayload,
+) error {
+	if seq == 0 {
+		return invalidEnvelope("AI progress seq must be positive")
+	}
+	if err := validateAIProgressPayload(payload); err != nil {
+		return err
+	}
+	envelope := contracts.WebSocketEnvelope{
+		EventID:       contracts.EventID(f.ids.New()),
+		EventType:     "ai.progress",
+		Stream:        contracts.WebSocketStreamAiProgress,
+		StreamID:      contracts.Ulid(jobID),
+		Seq:           int(seq),
+		SchemaVersion: schemaVersion,
+		Timestamp:     contracts.Timestamp(f.now().UTC()),
+		Payload:       payload,
+	}
+	if err := validateEnvelope(envelope); err != nil {
+		return err
+	}
+	channel, err := ViewerChannelFor(envelope.Stream, string(envelope.StreamID), viewerUserID)
+	if err != nil {
+		return err
+	}
+	return f.publishJSON(ctx, channel, envelope)
+}
+
+// PublishAIStreamChunkForViewer sends a temporary presentation chunk to one
+// viewer-directed channel. It never advances game state or event sequence.
+func (f *RedisFanout) PublishAIStreamChunkForViewer(
+	ctx context.Context,
+	viewerUserID string,
+	gameID string,
+	runID string,
+	seq uint64,
+	payload contracts.AIStreamChunkPayload,
+) error {
+	if seq == 0 {
+		return invalidEnvelope("AI stream seq must be positive")
+	}
+	if err := validateAIStreamChunkPayload(payload); err != nil {
+		return err
+	}
+	gameIDValue := contracts.GameID(gameID)
+	envelope := contracts.WebSocketEnvelope{
+		EventID:       contracts.EventID(f.ids.New()),
+		EventType:     "ai.stream.chunk",
+		Stream:        contracts.WebSocketStreamAiStream,
+		StreamID:      contracts.Ulid(runID),
+		Seq:           int(seq),
+		SchemaVersion: schemaVersion,
+		GameID:        &gameIDValue,
+		Timestamp:     contracts.Timestamp(f.now().UTC()),
+		Payload:       payload,
+	}
+	if err := validateEnvelope(envelope); err != nil {
+		return err
+	}
+	channel, err := ViewerChannelFor(envelope.Stream, string(envelope.StreamID), viewerUserID)
+	if err != nil {
+		return err
+	}
+	return f.publishJSON(ctx, channel, envelope)
+}
+
+func (f *RedisFanout) publishJSON(
+	ctx context.Context,
+	channel string,
+	envelope contracts.WebSocketEnvelope,
+) error {
+	payload, err := json.Marshal(envelope)
+	if err != nil {
+		return dependencyError("The realtime message could not be encoded.")
+	}
+	if _, err := f.client.PublishChannel(ctx, channel, json.RawMessage(payload)); err != nil {
+		return err
+	}
+	return nil
+}
+
+func validateAIProgressPayload(payload contracts.AIProgressEventPayload) error {
+	switch payload.Status {
+	case contracts.AIProgressStatusQueued,
+		contracts.AIProgressStatusRunning,
+		contracts.AIProgressStatusCompleted,
+		contracts.AIProgressStatusFailed,
+		contracts.AIProgressStatusCancelled:
+	default:
+		return invalidEnvelope("AI progress status is unsupported")
+	}
+	if payload.ProgressPercent < 0 || payload.ProgressPercent > 100 {
+		return invalidEnvelope("AI progress percent is out of range")
+	}
+	return nil
+}
+
+func validateAIStreamChunkPayload(payload contracts.AIStreamChunkPayload) error {
+	if payload.ChunkIndex < 0 {
+		return invalidEnvelope("AI chunk index must not be negative")
+	}
+	if payload.Done && payload.FinishReason == nil {
+		return invalidEnvelope("AI final chunk requires finish_reason")
+	}
+	if !payload.Done && payload.FinishReason != nil {
+		return invalidEnvelope("AI non-final chunk must not have finish_reason")
+	}
+	return nil
+}
+
 // Ready emits only connection metadata. It contains no room, game or private
 // data and therefore can be sent before any stream subscription.
 func (f *RedisFanout) Ready(

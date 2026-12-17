@@ -1,0 +1,15 @@
+{
+  "event_id": "01J9Z3K4M7Q2R8T5V6W1X90000",
+  "event_type": "ai.stream.chunk",
+  "stream": "ai_stream",
+  "stream_id": "01J9Z3K4M7Q2R8T5V6W1X80000",
+  "seq": 1,
+  "schema_version": 1,
+  "game_id": "01J9Z3K4M7Q2R8T5V6W1X20000",
+  "timestamp": "2026-12-17T10:00:00Z",
+  "payload": {
+    "chunk_index": 0,
+    "text": "你好",
+    "done": false
+  }
+}
