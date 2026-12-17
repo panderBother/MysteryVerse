@@ -7,6 +7,9 @@ import (
 	"os/signal"
 	"syscall"
 
+	ai "github.com/mysteryverse/mysteryverse/backend/internal/ai"
+	aiclient "github.com/mysteryverse/mysteryverse/backend/internal/ai/client"
+	"github.com/mysteryverse/mysteryverse/backend/internal/ai/progress"
 	gameruntime "github.com/mysteryverse/mysteryverse/backend/internal/game/runtime"
 	"github.com/mysteryverse/mysteryverse/backend/internal/history"
 	"github.com/mysteryverse/mysteryverse/backend/internal/identity"
@@ -71,9 +74,10 @@ func main() {
 		cipher,
 	)
 	redisClient, redisErr := platformredis.Open(ctx, cfg.Redis)
+	var redisFanout *realtime.RedisFanout
 	if redisErr == nil {
 		defer func() { _ = redisClient.Close() }()
-		redisFanout := realtime.NewRedisFanout(redisClient)
+		redisFanout = realtime.NewRedisFanout(redisClient)
 		roomFanout := realtime.NewRoomFanoutAdapter(redisFanout)
 		gameRuntime.SetRealtimePublisher(redisFanout)
 		gameRuntime.SetRoomEventPublisher(roomFanout)
@@ -88,6 +92,26 @@ func main() {
 		gameRuntime,
 		gameruntime.WithGameSnapshots(realtime.NewGameSnapshotProvider(gameRuntime)),
 	)
+
+	var aiService *ai.Service
+	var aiHandler *ai.Handler
+	if cfg.AI.Enabled() && redisFanout != nil {
+		aiClient, clientErr := aiclient.New(aiclient.Config{
+			BaseURL:      cfg.AI.BaseURL,
+			ServiceID:    cfg.AI.ServiceID,
+			ServiceToken: cfg.AI.ServiceToken,
+			Timeout:      cfg.AI.Timeout,
+		})
+		if clientErr != nil {
+			logger.Warn("AI client unavailable", "error", clientErr)
+		} else {
+			progressBridge := progress.New(aiClient, redisFanout)
+			aiService = ai.New(ai.NewGameProjectionAdapter(gameRuntime), progressBridge)
+			aiHandler = ai.NewHandler(aiService)
+			logger.Info("AI agent run chain enabled")
+		}
+	}
+
 	rematchService := rematch.New(repository, roomService)
 	rematchHandler := rematch.NewHandler(rematchService)
 	historyService := history.New(repository, cipher)
@@ -99,18 +123,25 @@ func main() {
 	identityHandler.RegisterRoutes(root)
 	roomHandler.RegisterRoutes(root, identityHandler)
 	gameHandler.RegisterRoutes(root, identityHandler)
+	if aiHandler != nil {
+		aiHandler.RegisterRoutes(root, identityHandler)
+	}
 	rematchHandler.RegisterRoutes(root, identityHandler)
-	realtimeTicketHandler := realtime.NewTicketHandler(
-		realtime.NewTicketService(
-			roomService,
-			gameRuntime,
-			realtime.NewMySQLGameRoomSource(repository),
-			realtime.NewTicketStore(redisClient),
-			limiter,
-			cfg.RealtimeWSURL,
-		),
+
+	realtimeTicketSvc := realtime.NewTicketService(
+		roomService,
+		gameRuntime,
+		realtime.NewMySQLGameRoomSource(repository),
+		realtime.NewTicketStore(redisClient),
+		limiter,
+		cfg.RealtimeWSURL,
 	)
+	if aiService != nil {
+		realtimeTicketSvc = realtimeTicketSvc.WithAIAuthorizer(aiService)
+	}
+	realtimeTicketHandler := realtime.NewTicketHandler(realtimeTicketSvc)
 	realtimeTicketHandler.RegisterRoutes(root, identityHandler)
+
 	historyHandler.RegisterRoutes(root, identityHandler)
 	scriptHandler.RegisterRoutes(root, identityHandler)
 

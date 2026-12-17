@@ -28,6 +28,7 @@ type Config struct {
 	Auth            AuthConfig
 	RealtimeWSURL   string
 	Secrets         SecretConfig
+	AI              AIConfig
 }
 
 type MySQLConfig struct {
@@ -81,6 +82,15 @@ type SecretConfig struct {
 	KeyID string
 }
 
+type AIConfig struct {
+	BaseURL      string
+	ServiceID    string
+	ServiceToken string
+	SigningKey   string
+	SigningKeyID string
+	Timeout      time.Duration
+}
+
 func Load(serviceName string) (Config, error) {
 	cfg := Config{
 		ServiceName:     serviceName,
@@ -113,6 +123,7 @@ func Load(serviceName string) (Config, error) {
 		return Config{}, fmt.Errorf("validate secret configuration: %w", err)
 	}
 	cfg.Secrets = secretCfg
+	cfg.AI = loadAIConfig()
 
 	switch serviceName {
 	case ServiceAPI:
@@ -362,6 +373,24 @@ func loadSecretConfig(environment string) SecretConfig {
 	}
 }
 
+func loadAIConfig() AIConfig {
+	timeout, err := parseEnvDuration("MV_AI_SERVICE_TIMEOUT", 15*time.Second)
+	if err != nil {
+		timeout = 15 * time.Second
+	}
+	return AIConfig{
+		BaseURL:      os.Getenv("MV_AI_SERVICE_URL"),
+		ServiceID:    envOrDefault("MV_AI_SERVICE_ID", "mysteryverse-go-api"),
+		ServiceToken: os.Getenv("MV_AI_SERVICE_TOKEN"),
+		SigningKey:   os.Getenv("MV_AI_SERVICE_SIGNING_KEY"),
+		SigningKeyID: os.Getenv("MV_AI_SERVICE_SIGNING_KEY_ID"),
+		Timeout:      timeout,
+	}
+}
+
+func (c AIConfig) Enabled() bool {
+	return c.BaseURL != "" && c.ServiceToken != ""
+}
 func (c SecretConfig) Validate(environment string) error {
 	if c.Key == "" || c.KeyID == "" {
 		return fmt.Errorf("data secret key and key id are required")

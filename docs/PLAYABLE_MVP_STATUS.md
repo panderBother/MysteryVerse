@@ -9,7 +9,7 @@
 > 心跳/背压、授权连接注册表、Redis push bridge、Room Runtime 与
 > StartCoordinator direct room event fanout；RoomPage room/room_chat 与
 > GamePage game Web reducer 已接入，真实 MySQL/Redis/API/GamePage 重连 E2E
-> 已验证；R5 已完成本地双实例、Session 撤销、人为 seq gap 与权限补偿 E2E；R7 已提供 Game 大快照优先 HTTP 路径；R8 已提供 AI progress/stream 的授权 ticket、viewer 级 publisher、WS 订阅/snapshot 和 Web reducer 本地候选；R9 已提供 Go Agent Run progress bridge 本地候选。GATE-WS 未通过；真实 AI 业务调用链、生产多实例仍 NOT VERIFIED。
+> 已验证；R5 已完成本地双实例、Session 撤销、人为 seq gap 与权限补偿 E2E；R7 已提供 Game 大快照优先 HTTP 路径；R8 已提供 AI progress/stream 的授权 ticket、viewer 级 publisher、WS 订阅/snapshot 和 Web reducer 本地候选；R9 已提供 Go Agent Run progress bridge 本地候选；R10 已提供最小授权 Agent Run 业务调用链和 ticket 授权。GATE-WS 未通过；AI Run 持久化、生产多实例仍 NOT VERIFIED。
 
 ## 1. 状态定义
 
@@ -497,3 +497,28 @@ R4A 打通服务端“取 ticket -> 握手授权 -> game 快照”的最小链�
   内容；token streaming 继续保持延迟。
 - 生产 Redis、多实例、负载、长跑、观测和真实业务调用链仍 `NOT VERIFIED`；
   GATE-WS / GATE-AI 均未通过。
+
+---
+
+## 36. Realtime R10 Minimal Authorized Agent Run Chain
+
+### 36.1 已实现能力
+
+| 能力 | 状态 | 证据 |
+| --- | --- | --- |
+| AI Agent Run endpoint | IMPLEMENTED / TESTED | `POST /api/v1/games/{game_id}/ai/agent-runs` 需要会话 + CSRF + Idempotency-Key；单测 PASS |
+| Game access authorization | IMPLEMENTED / TESTED | 复用 game runtime Projection；非玩家 / 非活跃游戏被拒绝 |
+| Requester-only viewer allowlist | IMPLEMENTED / TESTED | progress 只发布给发起人；ticket 授权仅允许 requester |
+| Progress bridge integration | IMPLEMENTED / TESTED | 通过 R9 bridge 发布 queued / running / terminal 进度 |
+| Ticket authorization | IMPLEMENTED / TESTED | `AuthorizeAIJob` / `AuthorizeAIStream` 验证 room / game / requester 匹配 |
+| Feature gate | IMPLEMENTED | 仅在 `MV_AI_SERVICE_URL` + `MV_AI_SERVICE_TOKEN` 和 Redis 同时可用时启用 |
+
+### 36.2 边界
+
+- Run / Job 归属是进程内非持久状态；restart 后实时 ticket 授权将失效。
+- 不实现 AI DM / NPC / Script Generation / Generation Job 业务流程。
+- 不发布 prompt、raw provider output、structured output、密钥或未授权 D2-D4
+  内容。
+- AI Run 持久化（`mv_ai.agent_runs`）、多实例归属共享、OpenAPI 契约更新、
+  Playwright AI E2E 仍 `NOT IMPLEMENTED`。
+- GATE-WS / GATE-AI 继续 `NOT PASSED`；生产部署仍 `NOT VERIFIED`。

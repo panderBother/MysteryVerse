@@ -961,6 +961,44 @@ GATE-AI 逐项状态见 `docs/architecture/gate-ai-checklist.md`。
     Redis，不是生产部署或负载均衡验证。
   - **剩余风险**：生产 Redis / 负载均衡多实例、长时连接稳定性、
     connection storm / 性能和完整 GATE-WS 验收仍 `NOT VERIFIED`；
+- `REALTIME-R10`：最小授权 Agent Run 业务调用链。
+  - **状态**：`DONE`；仅覆盖 Go 侧业务 endpoint → 授权 → Agent Run →
+    progress bridge → 实时 ticket 授权的最小链路，不宣称 GATE-WS 或 GATE-AI
+    通过，不实现 AI DM / NPC / Script Generation 业务流程。
+  - **Decision**：Go 继续是唯一授权者和 publisher；Python 运行时保持
+    非权威。viewer allowlist 固定为 requester-only（仅发起 Agent Run 的
+    用户），不从客户端输入推导。Run / Job 归属是进程内非持久状态，不进入
+    MySQL，不做生产持久化。进度仍是非权威、viewer 定向、不可重放事件。
+  - **实际变更**：`backend/internal/ai/service.go`、
+    `backend/internal/ai/service_test.go`、`backend/internal/ai/http.go`、
+    `backend/internal/ai/game_access.go`、
+    `backend/internal/platform/config/config.go`、
+    `backend/cmd/api/main.go`、`docs/TASKS.md`、
+    `docs/PLAYABLE_MVP_STATUS.md`。
+  - **实现语义**：
+    - `POST /api/v1/games/{game_id}/ai/agent-runs` 需要会话、CSRF 和
+      `Idempotency-Key`；请求体包含 `task_goal`（1-2000 字符）。
+    - 使用 game runtime `Projection` 验证用户是活跃游戏玩家，从中获取
+      `game_id / room_id / player_id`。
+    - 生成 `ai_job_id` / `ai_run_id`（ULID），构造最小 `AgentRequest`
+      （actor_type=player_context、schema_version=1、task_goal、game_id）。
+    - 通过 R9 `progress.Bridge` 执行，发布 queued/running/terminal
+      进度给 requester。
+    - 注册进程内 run record，实时 ticket 服务通过
+      `WithAIAuthorizer` 接入 `AuthorizeAIJob` / `AuthorizeAIStream`，
+      仅允许原始 requester 获取 `ai_progress` / `ai_stream` ticket。
+    - AI service 仅在 `MV_AI_SERVICE_URL` + `MV_AI_SERVICE_TOKEN` 和
+      Redis 同时可用时启用；否则 endpoint 不注册，不影响其他功能。
+  - **测试命令**：`go build ./...`、`go vet ./...`、`go test ./...`。
+  - **测试结果**：全部 PASS。单测覆盖成功 / 非玩家拒绝 / 缺少
+    Idempotency-Key / 空 task_goal / transport 失败映射、ticket 授权
+    requester-only / wrong room / wrong game / non-requester 拒绝。
+  - **验收证据**：`backend/internal/ai/service_test.go`；
+    `go test ./internal/ai/...` 3/3 PASS。
+  - **剩余风险**：Run ownership 不跨进程持久化；restart 后 ticket 授权
+    将失效。AI Run 持久化（`mv_ai.agent_runs`）、多实例归属共享、AI DM /
+    NPC / Script Generation 业务流、OpenAPI 契约更新、Playwright AI E2E
+    仍 `NOT IMPLEMENTED`。GATE-WS / GATE-AI 继续 `NOT PASSED`。
     REST 仍是断线后权威补偿来源。
 
 

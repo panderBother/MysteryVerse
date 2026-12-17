@@ -284,6 +284,24 @@ DQ-18/DQ-19 已批准并落地 Schema Registry 与内部安全基础；Tool trus
 仍由 DQ-20 阻塞。生产 CA、KMS 和 Redis 多实例部署仍为 `NOT VERIFIED`。
 批准与实施边界见 `docs/architecture/task-11-approval-blockers.md`。
 
+
+#### 2.3.2 公共 Agent Run Endpoint（REALTIME-R10）
+
+REALTIME-R10 增加最小公共 Agent Run 调用端点：
+
+```text
+POST /api/v1/games/{game_id}/ai/agent-runs
+```
+
+- 需要会话 Cookie、CSRF Token 和 `Idempotency-Key` 请求头。
+- 请求体：`{"task_goal": "..."}`（1-2000 字符）。
+- 授权：仅当前 Game 的活跃玩家；viewer allowlist 为 requester-only。
+- 响应：`{"ai_job_id", "ai_run_id", "status", "structured_output,omitempty", "schema_version"}`。
+- 实时进度通过 `ai_progress` ticket（room_id + ai_job_id）订阅。
+- 该端点仅在 `MV_AI_SERVICE_URL` + `MV_AI_SERVICE_TOKEN` 和 Redis 同时可用时启用。
+- 不宣称 GATE-WS / GATE-AI 通过；AI Run 持久化和多实例归属共享仍
+  `NOT IMPLEMENTED`。
+
 ### 2.4 限流建议
 
 | 范围 | 建议 |

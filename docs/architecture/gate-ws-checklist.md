@@ -47,5 +47,5 @@
 ## 4. 当前判定
 
 - **GATE-WS：NOT PASSED。**
-- 原因：第 13 项已有本地完整候选实现，R9 已增加 Go Agent Run progress bridge，但真实业务 handler / Generation Job 尚未调用它；生产 Redis / 多实例 / 长时稳定性 / 观测未验收；`message.ack` 只有本地候选实现；大快照生产性能未验收；负责人未做正式门禁确认。
+- 原因：第 13 项已有本地完整候选实现，R9 已增加 Go Agent Run progress bridge；R10 已提供最小授权 Agent Run 业务 endpoint 和 ticket 授权，但 AI DM / NPC / Generation Job 业务流尚未调用它；生产 Redis / 多实例 / 长时稳定性 / 观测未验收；`message.ack` 只有本地候选实现；大快照生产性能未验收；负责人未做正式门禁确认。
 - 本地候选状态：房间、等待房聊天、Game 状态、重连补偿、Session 撤销、双实例、Presence 和背压已有可复现验证。
